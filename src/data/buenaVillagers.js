@@ -1,0 +1,75 @@
+const point = (x, z) => Object.freeze({ x, y: 0, z });
+const route = (...points) => Object.freeze(points.map(([x, z]) => point(x, z)));
+
+const villager = (id, routePoints, speed, height, palette, accessories, appearance, captionKey) => Object.freeze({
+  id,
+  route: routePoints,
+  speed,
+  height,
+  palette: Object.freeze(palette),
+  accessories: Object.freeze(accessories),
+  appearance: Object.freeze(appearance),
+  promptKey: 'talk',
+  promptKeyPosition: 'after',
+  captionKey,
+  dialogueDuration: 4,
+  postCooldown: 1.2,
+  holdCamera: true,
+  radius: 1.55,
+  discoveryId: `villager-${id}`,
+});
+
+// These loops stay on the visible road ribbons and leave a broad margin around cottages,
+// the stable yard, the pond and the windmill foundation.
+export const BUENA_VILLAGERS = Object.freeze([
+  villager(
+    'mira',
+    route([-4, 12], [-10, 19], [-21, 21], [-32, 20], [-36, 15], [-32, 10], [-24, 7], [-18, 12], [-8, 12]),
+    0.92,
+    1.56,
+    { skin: 0xf0b18b, hair: 0x70412d, shirt: 0xe9d8b5, vest: 0x7c4b35, bottom: 0x6c8190, apron: 0xf8edcf, accent: 0xb45e43, bodyScale: 0.94, bottomStyle: 'skirt' },
+    ['apron', 'basket', 'headscarf'],
+    { zh: '围裙篮娘', en: 'Apron-and-basket villager' },
+    'talkMira',
+  ),
+  villager(
+    'toma',
+    route([3, 35], [6, 26], [4, 17], [6, 8], [5, 1], [1, -5], [-2, 5], [-1, 17]),
+    1.18,
+    1.78,
+    { skin: 0xd9956d, hair: 0x3a2924, shirt: 0xd9e1d0, vest: 0x76563c, bottom: 0x536779, accent: 0xa96a3b, bodyScale: 1.08 },
+    ['hat'],
+    { zh: '草帽牧人', en: 'Straw-hat herder' },
+    'talkToma',
+  ),
+  villager(
+    'elina',
+    route([5, 0], [15, -3], [25, -3], [35, -7], [37, -11], [27, -14], [16, -9], [7, -4]),
+    1.04,
+    1.66,
+    { skin: 0xf1bd96, hair: 0x9a5b35, shirt: 0xf0d6a5, vest: 0x9a5860, bottom: 0x738b62, apron: 0xffefd4, accent: 0xd1764f, bodyScale: 0.98, bottomStyle: 'skirt' },
+    ['apron', 'scarf'],
+    { zh: '红围巾面包娘', en: 'Red-scarf baker' },
+    'talkElina',
+  ),
+  villager(
+    'peter',
+    route([3, -8], [3, -17], [8, -30], [18, -37], [29, -38], [35, -30], [31, -19], [23, -13]),
+    0.86,
+    1.84,
+    { skin: 0xd48b65, hair: 0x4b3026, shirt: 0xd8d0b4, vest: 0x4f6d61, bottom: 0x4d5268, accent: 0xc27a3e, bodyScale: 1.12 },
+    ['hat', 'basket'],
+    { zh: '背篮高个村民', en: 'Tall basket carrier' },
+    'talkPeter',
+  ),
+  villager(
+    'sena',
+    route([-1, 4], [-5, -2], [-5, -10], [-3, -18], [-1, -24], [3, -25], [5, -18], [4, -10], [3, -2]),
+    1.27,
+    1.48,
+    { skin: 0xf2b997, hair: 0x39251f, shirt: 0xf2d3bc, vest: 0x9a6a4e, bottom: 0x76597b, apron: 0xfff0d8, accent: 0x668b87, bodyScale: 0.9, bottomStyle: 'skirt' },
+    ['apron', 'headscarf'],
+    { zh: '蓝巾小裁缝', en: 'Blue-scarf seamstress' },
+    'talkSena',
+  ),
+]);

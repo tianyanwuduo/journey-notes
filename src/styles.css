@@ -1,0 +1,447 @@
+@import './ui/journal.css';
+@import './ui/map.css';
+@import './ui/cityMap.css';
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+#app {
+  position: relative;
+}
+
+.startup-error {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  margin: 0;
+  padding: 2rem;
+  background: #183d50;
+  color: #fff9e9;
+  text-align: center;
+  font: 1rem/1.6 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+canvas:active {
+  cursor: grabbing;
+}
+
+.scene-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #13272d;
+}
+
+.village-title {
+  position: absolute;
+  inset: 8% 0 auto;
+  margin: 0;
+  color: #183d50;
+  font: 500 clamp(1.2rem, 3vw, 2rem)/1.35 Georgia, 'Songti SC', SimSun, serif;
+  letter-spacing: 0.05em;
+  text-align: center;
+  text-shadow: 0 1px 2px #ffffff55;
+  pointer-events: none;
+}
+
+.village-title span {
+  font-size: 0.76em;
+  opacity: 0.85;
+}
+
+.village-title::before,
+.village-title::after {
+  content: '';
+  display: inline-block;
+  width: min(9vw, 5rem);
+  height: 1px;
+  margin: 0 0.6em;
+  vertical-align: middle;
+  background: linear-gradient(to right, transparent, #183d5077);
+}
+
+.village-title::after {
+  transform: scaleX(-1);
+}
+
+.lang-toggle {
+  position: absolute;
+  z-index: 11;
+  top: 1rem;
+  right: 1rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #ffffff80;
+  border-radius: 2rem;
+  background: #ffffff66;
+  color: #446071;
+  font: 500 0.875rem/1.4 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  word-spacing: 0.15em;
+  cursor: pointer;
+}
+
+html[lang='zh'] .lang-toggle [lang='zh'],
+html[lang='en'] .lang-toggle [lang='en'] {
+  color: #102f42;
+  font-weight: 700;
+}
+
+.lang-toggle:hover,
+.lang-toggle:focus-visible {
+  background: #ffffffa8;
+}
+
+.top-bar {
+  position: absolute;
+  z-index: 9;
+  top: 0.8rem;
+  left: 0.75rem;
+  right: 5.75rem;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.top-bar-group {
+  display: flex;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.2rem;
+  overflow-x: auto;
+  border: 1px solid #ffffff66;
+  border-radius: 2rem;
+  background: #ffffff3d;
+  box-shadow: 0 0.2rem 0.8rem #173d4a1c;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.top-bar-group::-webkit-scrollbar {
+  display: none;
+}
+
+.top-bar-button {
+  flex: 0 0 auto;
+  padding: 0.38rem 0.72rem;
+  border: 1px solid transparent;
+  border-radius: 1.5rem;
+  background: transparent;
+  color: #446071;
+  font: 500 0.8rem/1.35 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.top-bar-button span {
+  color: #59717d;
+  font-size: 0.88em;
+  opacity: 0.82;
+}
+
+.top-bar-button:hover,
+.top-bar-button:focus-visible {
+  border-color: #ffffff99;
+  background: #ffffff80;
+  outline: none;
+}
+
+.top-bar-button.is-active {
+  border-color: #ffffffb8;
+  background: #ffffffad;
+  color: #183d50;
+  box-shadow: 0 0.1rem 0.35rem #173d4a2e;
+}
+
+.top-bar-button.is-active span {
+  color: #31586a;
+  opacity: 0.92;
+}
+
+.direction-prompt {
+  position: absolute;
+  z-index: 4;
+  top: clamp(4.8rem, 13vh, 7.5rem);
+  right: clamp(0.75rem, 3vw, 2.5rem);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  box-sizing: border-box;
+  max-width: min(16rem, calc(100vw - 2rem));
+  padding: 0.42rem 0.48rem 0.42rem 0.62rem;
+  border: 1px solid #fff8e477;
+  border-radius: 0.35rem;
+  background: linear-gradient(110deg, #244b58c7, #244b5888);
+  box-shadow: 0 0.25rem 1rem #173d4a44;
+  color: #fff9e9;
+  font: 500 0.78rem/1.25 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(0.45rem);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.direction-prompt[hidden] {
+  display: none;
+}
+
+.direction-prompt.is-visible {
+  opacity: 0.94;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+.direction-prompt.is-fading {
+  opacity: 0;
+  transform: translateX(0.45rem);
+}
+
+.direction-prompt-arrow {
+  flex: none;
+  color: #ffe5a8;
+  font-size: 1.05rem;
+  line-height: 1;
+  text-shadow: 0 0 0.5rem #ffe5a855;
+  transition: transform 120ms linear;
+}
+
+.direction-prompt-copy {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.direction-prompt-target,
+.direction-prompt-distance {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.direction-prompt-target {
+  font-weight: 600;
+}
+
+.direction-prompt-target span,
+.direction-prompt-distance span {
+  margin-left: 0.32em;
+  color: #d7e7dc;
+  font-size: 0.88em;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.direction-prompt-distance {
+  color: #ffe5a8;
+  font-size: 0.9em;
+}
+
+.direction-prompt-clear {
+  flex: none;
+  width: 1.45rem;
+  height: 1.45rem;
+  padding: 0;
+  border: 1px solid #fff9e966;
+  border-radius: 50%;
+  background: #ffffff12;
+  color: #fff9e9;
+  font: 500 1rem/1 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+
+.direction-prompt-clear:hover,
+.direction-prompt-clear:focus-visible {
+  background: #ffffff3d;
+  outline: none;
+}
+
+.settings-overlay[open] {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #13272d55;
+}
+
+#settings-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  box-sizing: border-box;
+  max-width: min(28rem, 90vw);
+  padding: 1.4rem 1.8rem;
+  border: 1px solid #fff8e477;
+  border-radius: 0.45rem;
+  background: #244b58ed;
+  color: #fff9e9;
+  text-align: center;
+  font: 400 1.1rem/1.55 Georgia, 'Songti SC', SimSun, serif;
+}
+
+.settings-journal-button {
+  justify-self: center;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid #ffe3ad99;
+  border-radius: 0.3rem;
+  background: #fff1cc1c;
+  color: #fff9e9;
+  font: 500 0.95rem/1.35 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  cursor: pointer;
+}
+
+.settings-journal-button:hover,
+.settings-journal-button:focus-visible {
+  background: #fff1cc3b;
+}
+
+#settings-notice span {
+  font-size: 0.88em;
+  opacity: 0.8;
+}
+
+.waypoint-prompt {
+  position: absolute;
+  left: clamp(1rem, 4vw, 3rem);
+  bottom: clamp(1.25rem, 6vh, 3.5rem);
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #fff8e477;
+  border-radius: 0.35rem;
+  background: linear-gradient(100deg, #244b58d9, #244b5899);
+  box-shadow: 0 0.3rem 1.3rem #173d4a55;
+  color: #fff9e9;
+  font: 500 0.95rem/1.35 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0.5rem);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.waypoint-prompt.is-visible {
+  opacity: 0.96;
+  transform: translateY(0);
+}
+
+.waypoint-prompt-key {
+  min-width: 1.4rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid #fff9e9aa;
+  border-radius: 0.22rem;
+  color: #fff9e9;
+  font: 700 0.75rem/1.2 'Segoe UI', sans-serif;
+  text-align: center;
+}
+
+.waypoint-caption {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(4.5rem, 12vh, 7rem);
+  max-width: min(42rem, calc(100vw - 2rem));
+  padding: 0.55rem 1rem;
+  color: #fff9e9;
+  font: 400 clamp(0.95rem, 2vw, 1.15rem)/1.5 Georgia, 'Songti SC', SimSun, serif;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-shadow: 0 1px 4px #173d4acc;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 0.5rem);
+  transition: opacity 260ms ease, transform 260ms ease;
+}
+
+.waypoint-caption.is-visible {
+  opacity: 0.94;
+  transform: translate(-50%, 0);
+}
+
+.observation-toast {
+  position: absolute;
+  left: clamp(1rem, 4vw, 3rem);
+  bottom: clamp(4.5rem, 12vh, 7rem);
+  max-width: min(19rem, calc(100vw - 2rem));
+  padding: 0.42rem 0.7rem;
+  border-left: 2px solid #ffe5a8cc;
+  background: #244b58b8;
+  box-shadow: 0 0.25rem 1rem #173d4a44;
+  color: #fff9e9;
+  font: 500 0.82rem/1.35 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0.45rem);
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+
+.observation-toast.is-visible {
+  opacity: 0.92;
+  transform: translateY(0);
+}
+
+.interaction-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.interaction-flash.is-active {
+  animation: interaction-flash var(--flash-duration, 180ms) ease-out both;
+}
+
+@keyframes interaction-flash {
+  0% { opacity: 0; }
+  22% { opacity: 0.13; }
+  100% { opacity: 0; }
+}
+
+@media (max-width: 600px) {
+  .village-title {
+    top: 4rem;
+  }
+
+  .village-title::before,
+  .village-title::after {
+    display: none;
+  }
+
+  .top-bar {
+    top: 0.7rem;
+    left: 0.5rem;
+    right: 4.9rem;
+  }
+
+  .top-bar-button {
+    padding-inline: 0.58rem;
+    font-size: 0.73rem;
+  }
+
+  .direction-prompt {
+    top: 5.3rem;
+    right: 0.6rem;
+    max-width: min(13rem, calc(100vw - 1.2rem));
+  }
+}
