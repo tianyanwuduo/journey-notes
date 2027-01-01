@@ -20,6 +20,7 @@ export function createInteractionSystem({
 }) {
   let cooldown = 0;
   let captionTime = 0;
+  let captionIndex = 0;
   let actionCooldown = 0;
   let activeTarget = null;
   // The keyboard outlives scenes. A held E must not activate the door on the other side.
@@ -32,13 +33,17 @@ export function createInteractionSystem({
 
   function observe(id) {
     const { observed } = load();
-    if (!observed.includes(id)) patch({ observed: [...observed, id] });
+    if (observed.includes(id)) return false;
+    patch({ observed: [...observed, id] });
+    return true;
   }
 
-  function finishTarget() {
+  function finishTarget(completed = false) {
     if (!activeTarget) return;
     const target = activeTarget;
     activeTarget = null;
+    // Scene teardown also ends the shot, but only the last line earns a memory.
+    if (completed && target.kind === 'memory') discover(target.id);
     target.onEnd?.();
     if (target.holdCamera) cameraRig.cancelEase();
   }
@@ -54,13 +59,18 @@ export function createInteractionSystem({
         target.progress = result.progress;
         prompt.showFlavorToast?.(result.progress);
       }
+      if (result?.unlocked) prompt.notifyUnlock?.();
     } else if (target.kind === 'observation') {
-      observe(target.discoveryId ?? target.id);
+      const unlocked = observe(target.discoveryId ?? target.id);
       const progress = target.getProgress?.();
       if (progress) {
         target.progress = progress;
         prompt.showObservationToast?.(progress);
       }
+      if (unlocked) prompt.notifyUnlock?.();
+    } else if (target.kind === 'memory') {
+      captionIndex = 0;
+      target.captionKey = target.captionKeys[0];
     } else {
       discover(target.discoveryId ?? target.id);
     }
@@ -100,7 +110,15 @@ export function createInteractionSystem({
       captionTime = Math.max(0, captionTime - safeDt);
       if (captionTime === 0) {
         prompt.hideCaption();
-        finishTarget();
+        finishTarget(true);
+      } else if (activeTarget?.kind === 'memory') {
+        const { captionKeys, captionDuration } = activeTarget;
+        const index = Math.min(captionKeys.length - 1, Math.floor((1 - captionTime / captionDuration) * captionKeys.length));
+        if (index !== captionIndex) {
+          captionIndex = index;
+          activeTarget.captionKey = captionKeys[index];
+          prompt.showCaption(activeTarget);
+        }
       }
     }
     actionCooldown = Math.max(0, actionCooldown - safeDt);
@@ -143,7 +161,7 @@ export function createInteractionSystem({
     const observation = observations?.update(safeDt, playerPos);
     const horseTarget = riding?.getInteraction(playerPos);
     const nearest = door ?? target ?? handcartTarget ?? villager ?? observation ?? horseTarget ?? waypoint ?? null;
-    prompt.setWaypoint(nearest);
+    prompt.setWaypoint(nearest?.hidePrompt ? null : nearest);
     const interactionDown = Boolean(keyboard.state.KeyE);
     if (interactionDown && !interactionWasDown) {
       if (door) {

@@ -225,6 +225,7 @@ export function createHorse({ appearance = 'brown', interaction = HORSE_INTERACT
         const offset = THREE.MathUtils.lerp(trotOffsets[index], runOffsets[index], runBlend);
         const phase = gaitPhase + offset;
         leg.rotation.x = Math.sin(phase) * (0.12 + stride * (0.18 + runBlend * 0.1));
+        if (rider.lift) leg.rotation.x = THREE.MathUtils.lerp(leg.rotation.x, index < 2 ? -0.88 : 0.72, rider.lift);
         leg.rotation.z = Math.cos(phase) * stride * (index % 2 ? -0.022 : 0.022);
       });
       bodyRig.position.y = Math.sin(gaitPhase * (running ? 2.2 : 2))
@@ -245,6 +246,7 @@ export function createHorse({ appearance = 'brown', interaction = HORSE_INTERACT
     tail.rotation.z = Math.cos(elapsed * (running ? 5.8 : 2.1)) * (0.025 + runBlend * 0.06);
     breathEffect.update(safeDt, running);
     hoofDust.update(safeDt, rideSpeed, Boolean(rider.dustActive));
+    hoofDust.points.visible = !rider.lift;
 
     const cycle = elapsed % 8.2;
     const attack = THREE.MathUtils.clamp((cycle - 5.7) / 0.22, 0, 1);

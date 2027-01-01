@@ -37,16 +37,19 @@ function createRoomCamera(camera, canvas, room) {
   orbit.initCameraRig(camera, canvas, 0, {
     pitch: THREE.MathUtils.degToRad(24), minPitch: THREE.MathUtils.degToRad(12),
     distance: room.depth + 0.45, minDistance: 4.6, maxDistance: 8.5, eyeHeight: 1,
+    orbitRadius: 9, aerialHeight: room.depth + 4,
   });
-  function update(dt, position) {
+  function update(dt, position, elapsed) {
     // Bias slightly toward the room centre to keep nearby furniture in view.
-    target.copy(position).multiplyScalar(0.72);
-    orbit.update(dt, target);
+    target.copy(position).multiplyScalar(0.72 + 0.28 * orbit.getCinematicWeight());
+    orbit.update(dt, target, elapsed);
     room.faceCamera(camera.position);
   }
   return {
     update,
     getYaw: orbit.getYaw,
+    getMode: orbit.getMode,
+    cycleMode: orbit.cycleMode,
     easeTo: orbit.easeTo,
     cancelEase: orbit.cancelEase,
     dispose: orbit.dispose,
@@ -115,7 +118,7 @@ export function createInteriorScene({
   const flavorInteraction = room.interactiveTable && {
     id: `${id}-stew-table`,
     position: room.interactiveTable.position,
-    radius: 1.34,
+    radius: 1.85, // The bench and player radius keep the centre at least 1.49 m away.
     promptKey: 'tasteStew',
     promptKeyPosition: 'after',
     captionKey: 'stewRootVegetables',

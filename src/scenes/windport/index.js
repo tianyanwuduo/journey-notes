@@ -4,13 +4,19 @@ import { createSailboat } from '../../entities/sailboat.js';
 import { messages, onLangChange, renderBilingual } from '../../i18n/index.js';
 import * as cameraRig from '../../systems/cameraRig.js';
 import { createInteractionSystem } from '../../systems/interaction.js';
+import { bindDuskLights } from '../../systems/lightingPresets.js';
 import { createBoatingController } from '../../systems/boating.js';
 import { createPlayerController } from '../../systems/playerController.js';
 import { createOutdoorScene } from '../../systems/renderer.js';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { makeToonMaterial, RIM_STRENGTH } from '../../systems/toon.js';
 import { createWaypointPrompt } from '../../ui/waypointPrompt.js';
+import { load, patch } from '../../systems/save.js';
+import { createBeaconRun } from './beaconRun.js';
+import { createFatFish } from './fatFish.js';
 
 const SHORE_Z = -10.8;
+const cube = new THREE.BoxGeometry();
 const PIER_HEIGHT = 0.79; // Top of the planks (0.72 + 0.14 / 2).
 const PIER_SPECS = Object.freeze([
   Object.freeze({ x: -12, length: 21, width: 3.5 }),
@@ -38,7 +44,8 @@ function addMesh(group, geometry, material, name, { castShadow = true, receiveSh
 }
 
 function addBox(group, size, position, material, name, rotationY = 0) {
-  const mesh = addMesh(group, new THREE.BoxGeometry(...size), material, name);
+  const mesh = addMesh(group, cube, material, name);
+  mesh.scale.set(...size);
   mesh.position.set(position.x, position.y, position.z);
   mesh.rotation.y = rotationY;
   return mesh;
@@ -159,6 +166,7 @@ function createHalfTimberBuilding({ name, position, width, height, depth, materi
   addBox(group, [1.12, 1.18, 0.035], { x: width * 0.28, y: 2.15, z: depth / 2 + 0.12 }, materials.glass, `${name}-front-window-blue`);
   addBox(group, [1.28, 0.12, 0.18], { x: -width * 0.3, y: 2.15, z: depth / 2 + 0.2 }, materials.woodDark, `${name}-window-sill`);
 
+  batchStaticParts(group);
   return group;
 }
 
@@ -243,6 +251,7 @@ function createPier(spec, index, materials) {
     new THREE.Vector3(spec.x + spec.width * 0.46, 0.45, centerZ),
     new THREE.Vector3(spec.x + spec.width * 0.43, 1.16, endZ + 0.9),
   ], materials.ropeLine, `pier-${index + 1}-right-mooring-rope`);
+  batchStaticParts(group);
   return group;
 }
 
@@ -260,10 +269,11 @@ function createShore(materials) {
     rock.scale.set(1.25, 0.48 + (index % 4) * 0.12, 0.68 + (index % 3) * 0.11);
     rock.rotation.y = index * 0.72;
   }
+  batchStaticParts(group);
   return group;
 }
 
-function createWater() {
+function createWater(sunColor) {
   const geometry = new THREE.PlaneGeometry(84, 70, 72, 56);
   const material = new THREE.ShaderMaterial({
     transparent: true,
@@ -276,7 +286,8 @@ function createWater() {
       uDeepColor: { value: new THREE.Color(0x125a72) },
       uLightColor: { value: new THREE.Color(0x54aeb3) },
       uFoamColor: { value: new THREE.Color(0xb7e3d4) },
-      uSunsetColor: { value: new THREE.Color(0xffad61) },
+      uSunColor: { value: sunColor },
+      uDusk: { value: 0 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -302,7 +313,8 @@ function createWater() {
       uniform vec3 uDeepColor;
       uniform vec3 uLightColor;
       uniform vec3 uFoamColor;
-      uniform vec3 uSunsetColor;
+      uniform vec3 uSunColor;
+      uniform float uDusk;
       varying vec2 vUv;
       varying float vWave;
       #include <fog_pars_fragment>
@@ -313,8 +325,14 @@ function createWater() {
         float ripples = smoothstep(0.55, 0.92, current * 0.5 + 0.5);
         vec3 color = mix(uDeepColor, uLightColor, clamp(vUv.y * 0.75 + 0.2 + vWave, 0.0, 1.0));
         color = mix(color, uFoamColor, ripples * 0.16);
-        float sunsetBand = pow(max(0.0, sin(vUv.x * 8.0 + vUv.y * 3.0 + uTime * 0.18)), 9.0);
-        color += uSunsetColor * (sunsetBand * 0.18 + max(vWave, 0.0) * 0.28);
+        float glint = pow(max(0.0, sin(vUv.x * 8.0 + vUv.y * 3.0 + uTime * 0.18)), 9.0);
+        color += uSunColor * (glint * 0.18 + max(vWave, 0.0) * 0.28);
+        // A broken path of reflected sunlight beside the central pier. Keep
+        // the streaks short across the waves and broader towards the viewer.
+        float across = (vUv.x - 0.59 + current * 0.032) / mix(0.115, 0.042, vUv.y);
+        float crests = sin(310.0 * vUv.y + current * 5.0 + uTime * 1.7);
+        float path = exp(-across * across) * (0.23 + smoothstep(0.32, 0.97, crests));
+        color += uSunColor * path * uDusk * 1.65;
         gl_FragColor = vec4(color, 0.9);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -405,6 +423,7 @@ function createHarborProps(materials) {
   createBarrel(group, { x: 14.6, z: 8.1 }, materials, 'wind-port-barrel-three');
   createFishingNet(group, { x: 5.5, z: 8.1 }, materials, 'wind-port-fishing-net');
   createFishingNet(group, { x: 16.8, z: 11.2 }, materials, 'wind-port-fishing-net-east');
+  batchStaticParts(group);
   return group;
 }
 
@@ -525,15 +544,24 @@ function mountPortTitle(app) {
 }
 
 export function createWindPort({ app, camera, canvas, keyboard, returnPoint } = {}) {
-  const scene = createOutdoorScene();
+  const scene = createOutdoorScene('sunset', { sun: 0xffba55 });
   scene.name = 'wind-port';
-  scene.fog.color.set(0xe3b18d);
   const materials = createMaterials();
   const shore = createShore(materials);
   const piers = new THREE.Group();
   piers.name = 'wind-port-piers';
   for (let index = 0; index < PIER_SPECS.length; index++) piers.add(createPier(PIER_SPECS[index], index, materials));
-  const water = createWater();
+  const water = createWater(scene.getObjectByName('sun').color);
+  const gates = createBeaconRun();
+  const fish = createFatFish();
+  scene.add(gates.group, fish.group);
+  let duskFactor = 0;
+  bindDuskLights(scene, dusk => {
+    duskFactor = dusk;
+    water.water.material.uniforms.uDusk.value = dusk;
+    materials.window.emissiveIntensity = 1.35 + 1.1 * dusk;
+    materials.lantern.emissiveIntensity = 2.4 + 1.2 * dusk;
+  });
   const foam = createFoamLine();
   const buildings = createPortBuildings(materials);
   const props = createHarborProps(materials);
@@ -592,6 +620,17 @@ export function createWindPort({ app, camera, canvas, keyboard, returnPoint } = 
   mage.group.rotation.y = initial.yaw;
   cameraRig.update(0, mage.group.position);
 
+  const gateLines = { start: 'seaStart', first: 'seaFirst', second: 'seaSecond', finish: 'seaFinish' };
+  let metFish = load().discovered.includes('wind-port-fat-fish');
+  let fishCaptionPending = false;
+  let finishCaptionPending = false;
+  let wasAboard = false;
+
+  function remember(id) {
+    const { discovered } = load();
+    if (!discovered.includes(id)) patch({ discovered: [...discovered, id] });
+  }
+
   function update(dt, player = playerController.getState()) {
     mage.group.position.copy(player.position);
     if (boating.isBoarded()) mage.group.quaternion.copy(sailboat.group.quaternion);
@@ -599,6 +638,38 @@ export function createWindPort({ app, camera, canvas, keyboard, returnPoint } = 
     mage.update(dt, player.mode);
     water.update(dt);
     gulls.update(dt);
+    const aboard = boating.isBoarded();
+    const position = sailboat.group.position;
+    if (wasAboard && !aboard) cameraRig.cancelEase();
+    wasAboard = aboard;
+    const event = gates.update(dt, position, aboard);
+    if (event === 'finish') {
+      remember('wind-port-beacons');
+      finishCaptionPending = true;
+    }
+    if (finishCaptionPending) {
+      if (interaction?.showAmbientCaption(gateLines.finish, 3)) finishCaptionPending = false;
+    } else if (event) {
+      interaction?.showAmbientCaption(gateLines[event], 1.7);
+    }
+    const visible = fish.update(dt, position, aboard, duskFactor);
+    if (aboard && visible && !metFish) {
+      metFish = true;
+      remember('wind-port-fat-fish');
+      fishCaptionPending = true;
+    }
+    if (fishCaptionPending && !finishCaptionPending && interaction?.showAmbientCaption('seaFriend', 3.2)) {
+      fishCaptionPending = false;
+      if (aboard) {
+        const anchor = fish.group.position;
+        fish.greet(3.2);
+        cameraRig.easeTo({
+          position: new THREE.Vector3(anchor.x + 2, 2.3, anchor.z + 11),
+          target: new THREE.Vector3(anchor.x + 0.5, 1.9, anchor.z + 1.2),
+          duration: 3.2,
+        });
+      }
+    }
   }
 
   function dispose() {

@@ -1,3 +1,4 @@
+import { captureOutdoorLighting, fadeFromOutdoorLighting } from '../systems/lightingPresets.js';
 import { toonGradient } from '../systems/toon.js';
 
 const factories = new Map();
@@ -107,11 +108,13 @@ export async function switchScene(id, { fadeMs = 250, params } = {}) {
   const factory = factories.get(id);
   if (!factory) throw new Error(`Unknown scene: ${id}`);
   return transition(fadeMs, async () => {
+    const lighting = fadeMs > 0 ? captureOutdoorLighting(current?.scene) : null;
     await unloadCurrent();
     if (closing) return;
     const instance = await factory(params);
     const entry = instance?.isScene ? { scene: instance } : instance;
     if (!entry?.scene?.isScene) throw new TypeError(`Invalid scene: ${id}`);
+    if (lighting && !entry.fixedLighting) fadeFromOutdoorLighting(entry.scene, lighting);
     current = { ...entry, id };
     return current;
   });

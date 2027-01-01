@@ -11,6 +11,7 @@ export function createPlayerController({
   turnRate = 14,
   radius = VILLAGE_RADIUS,
   move,
+  resolveCollision,
   position: spawn = new Vector3(),
   yaw = 0,
 } = {}) {
@@ -64,6 +65,7 @@ export function createPlayerController({
     // An interior can resolve the same velocity against walls and furniture.
     if (move) move(position, velocity, dt);
     else moveWithinBoundary(dt);
+    resolveCollision?.(position, velocity);
 
     state.speed = velocity.length();
     if (state.speed > 0) {

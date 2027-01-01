@@ -1,14 +1,23 @@
 import { BUENA_INTERIORS } from './data/buenaInteriors.js';
-import { messages, mountLangToggle, onLangChange, t } from './i18n/index.js';
+import { WORLD_STOPS } from './data/worldStops.js';
+import { getLang, messages, mountLangToggle, onLangChange, t } from './i18n/index.js';
 import { createBuenaVillage } from './scenes/buena/index.js';
 import { createArs } from './scenes/ars/index.js';
+import { createForestClearing } from './scenes/forest/index.js';
 import { createInteriorScene } from './scenes/interiors/index.js';
+import { createMagicRuins } from './scenes/ruins/index.js';
+import { createSharia } from './scenes/sharia/index.js';
+import { createTitleScene } from './scenes/title/index.js';
 import { createWindPort } from './scenes/windport/index.js';
 import { disposeSceneManager, getCurrent, isTransitioning, registerScene, requestCityMap, switchScene } from './scenes/sceneManager.js';
+import { createAudioEngine } from './systems/audio.js';
+import { createCleanView } from './systems/cleanView.js';
 import { createKeyboardInput } from './systems/input.js';
 import { getJournalUnlocks, recordStationVisit, trackJournalTable } from './systems/journalProgress.js';
+import { updateLighting } from './systems/lightingPresets.js';
 import { createRenderer } from './systems/renderer.js';
-import { load, patch } from './systems/save.js';
+import { load, patch, save } from './systems/save.js';
+import { createStationTime } from './systems/timeOfDay.js';
 import { createJournalOverlay } from './ui/journalOverlay.js';
 import { createCityMap } from './ui/cityMap.js';
 import { createDirectionPrompt } from './ui/directionPrompt.js';
@@ -16,21 +25,49 @@ import { createMapOverlay } from './ui/mapOverlay.js';
 import { bindOverlayKeys, isOverlayOpen, registerOverlay, toggleOverlay } from './ui/overlayManager.js';
 import { createSettingsOverlay } from './ui/settingsOverlay.js';
 import { createTopBar } from './ui/topBar.js';
+import { createTitleScreen } from './ui/titleScreen.js';
 import './styles.css';
 
 const app = document.querySelector('#app');
 const events = new AbortController();
 const cleanups = [];
+const audio = createAudioEngine();
 const maxDelta = 0.1;
-const paused = () => document.hidden || isTransitioning() || isOverlayOpen();
+let titleActive = true;
+const unavailable = () => document.hidden || isTransitioning();
+const inputBlocked = code => titleActive || unavailable() || (code !== 'KeyH' && code !== 'KeyP' && isOverlayOpen());
 let view;
+let cleanView;
 let keyboard;
 let lastTime = null;
+let lightingPaused = true;
+let settings;
 let frameId = null;
 let resizeAt = Infinity;
 let hasRendered = false;
 let disposal;
 let directionPrompt;
+let titleScreen;
+
+const playableStations = new Set([
+  'buena_village',
+  'wind_port',
+  'ars',
+  'sharia',
+  'ancient_forest_clearing',
+  'magic_ruins',
+]);
+
+function getContinueScene(snapshot) {
+  const last = WORLD_STOPS.find(stop => stop.id === snapshot.lastStation);
+  if (last?.isVisited(snapshot) && playableStations.has(last.id)) return last.id;
+  // Older v1 snapshots only stored footprints, including legacy station IDs.
+  for (const savedId of [...(snapshot.visitedStations ?? [])].reverse()) {
+    const station = WORLD_STOPS.find(stop => stop.id === savedId || stop.legacyId === savedId);
+    if (station && playableStations.has(station.id)) return station.id;
+  }
+  return 'buena_village';
+}
 
 function mountPageUI(container, notice) {
   function render() {
@@ -38,8 +75,9 @@ function mountPageUI(container, notice) {
     if (notice) notice.textContent = t(messages.ui.startupError);
   }
   function onPageHide(event) {
-    if (event.persisted) stopLoop();
-    else void dispose();
+    if (!event.persisted) return void dispose();
+    audio.setPaused(true);
+    stopLoop();
   }
   render();
   cleanups.push(mountLangToggle(container), onLangChange(render));
@@ -66,43 +104,55 @@ function mountDevJournalApi() {
   };
 }
 
-function draw(dt) {
+function draw(elapsed) {
   const current = getCurrent();
   if (!current) {
+    lightingPaused = true;
     directionPrompt?.update();
     return;
   }
 
-  const isPaused = paused();
+  const overlayOpen = isOverlayOpen();
+  const isPaused = unavailable() || overlayOpen;
+  audio.setScene(titleActive ? 'title' : current.id);
+  // Keep the actual listening level while adjusting volume in settings.
+  audio.setDucked(overlayOpen && !settings.isOpen());
   const { playerController, cameraRig, interaction } = current;
   let player = playerController?.getState?.();
-  const cameraYaw = cameraRig?.getYaw?.() ?? 0;
   if (!isPaused) {
+    const dt = Math.min(maxDelta, elapsed);
     // Input is event-driven. Both movement and interaction use this frame's key state.
     const input = keyboard.state;
-    player = playerController?.update(dt, input, cameraYaw);
+    player = playerController?.update(dt, input, cameraRig?.getYaw?.() ?? 0);
     if (player) {
-      cameraRig?.update(dt, player.position);
+      cameraRig?.update(dt, player.position, elapsed);
       interaction?.update(dt, player.position); // Also updates the waypoint markers.
     }
     current.update?.(dt, player);
   }
-  directionPrompt?.update({ current, player, cameraYaw });
+  directionPrompt?.update({ current, player, cameraYaw: cameraRig?.getYaw?.() ?? 0 });
+  // Preview lighting in settings without advancing movement or scene clocks.
+  const freezeLighting = isPaused && (!settings.isOpen() || isTransitioning());
+  updateLighting(current.scene, freezeLighting || lightingPaused ? 0 : elapsed, view.renderer);
+  lightingPaused = freezeLighting;
   view.renderer.render(current.scene, view.camera);
+  if (cleanView.afterRender(view.renderer.domElement) === false) {
+    console.info(t(messages.shortcuts.captureFallback));
+  }
   hasRendered = true;
 }
 
 function frame(time) {
   frameId = null;
   if (document.hidden || disposal) return;
-  const dt = lastTime === null ? 0 : Math.min(maxDelta, Math.max(0, (time - lastTime) / 1000));
+  const elapsed = lastTime === null ? 0 : Math.max(0, (time - lastTime) / 1000);
   lastTime = time;
   try {
     if (time >= resizeAt) {
       resizeAt = Infinity;
       view.resize();
     }
-    draw(dt);
+    draw(elapsed);
   } catch (error) {
     if (hasRendered) throw error;
     void failStartup(error);
@@ -122,12 +172,14 @@ function stopLoop() {
 }
 
 export function dispose() {
+  // Closing overlays as part of teardown should not play their exit cues.
+  const audioClosed = audio.dispose();
   // The startup error view can mount its own language controls after game teardown.
   while (cleanups.length) cleanups.pop()();
   if (disposal) return disposal;
   stopLoop();
   events.abort();
-  disposal = disposeSceneManager().finally(() => {
+  disposal = Promise.all([disposeSceneManager(), audioClosed]).finally(() => {
     view?.dispose();
     view = null;
     keyboard = null;
@@ -149,7 +201,7 @@ async function failStartup(error) {
 
 async function travelToStation(stop) {
   const destinationId = stop?.id;
-  if (destinationId !== 'buena_village' && destinationId !== 'wind_port' && destinationId !== 'ars') return false;
+  if (!playableStations.has(destinationId)) return false;
   const current = getCurrent();
   if (current?.id === destinationId) {
     recordStationVisit(destinationId);
@@ -160,12 +212,49 @@ async function travelToStation(stop) {
   return destination?.id === destinationId;
 }
 
+function bindAudio(signal) {
+  function unlockAudio(event) {
+    if (!event.isTrusted || event.repeat || document.hidden) return;
+    if (event.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+    audio.unlock();
+  }
+  for (const type of ['pointerdown', 'click', 'keydown']) {
+    window.addEventListener(type, unlockAudio, { capture: true, signal });
+  }
+
+  function buttonSound(event) {
+    if (titleActive || unavailable() || app.classList.contains('is-clean-view')) return;
+    const button = event.target.closest('button');
+    if (!button || button.matches(':disabled, [aria-disabled="true"]')) return;
+    const hover = event.type === 'pointerover';
+    if (hover && (event.pointerType === 'touch' || button.contains(event.relatedTarget))) return;
+    audio.playButton(hover);
+  }
+  app.addEventListener('pointerover', buttonSound, { signal });
+  app.addEventListener('click', buttonSound, { capture: true, signal });
+  app.addEventListener('journal-unlock', audio.playUnlock, { signal });
+}
+
 async function start() {
   mountPageUI(app);
-  const settings = createSettingsOverlay(app, { openJournal: () => toggleOverlay('journal') });
-  cleanups.push(settings.dispose, registerOverlay('settings', settings));
-  const journal = createJournalOverlay(app);
-  cleanups.push(journal.dispose, registerOverlay('journal', journal), bindOverlayKeys());
+  const { signal } = events;
+  bindAudio(signal);
+  settings = createSettingsOverlay(app, {
+    audio,
+    getTimeOfDay: () => getCurrent()?.timeOfDay,
+    openJournal: () => toggleOverlay('journal'),
+    onReturnToTitle: () => { void returnToTitle(); },
+  });
+  cleanups.push(() => {
+    settings.dispose();
+    settings = null;
+  }, registerOverlay('settings', settings));
+  const journal = createJournalOverlay(app, { onOpenChange: audio.playJournal, onPageTurn: audio.playPageTurn });
+  cleanups.push(
+    journal.dispose,
+    registerOverlay('journal', journal),
+    bindOverlayKeys(() => titleActive || unavailable(), () => cleanView.restore()),
+  );
   const openJournalAtStation = station => {
     toggleOverlay('journal');
     return journal.openStation(station.id);
@@ -178,6 +267,9 @@ async function start() {
   });
   const openCityMap = async stationId => {
     if (stationId === 'ars') {
+      // The map pauses movement, so one snapshot per opening is sufficient.
+      const current = getCurrent();
+      cityMap.setPlayerPosition(current?.id === 'ars' ? current.playerController.getState() : null, current?.cityMapAnchors);
       cityMap.open();
       return true;
     }
@@ -199,31 +291,92 @@ async function start() {
   cleanups.push(createTopBar(app, { map, journal, settings }), mountDevJournalApi());
 
   view = createRenderer(app);
-  keyboard = createKeyboardInput(paused);
+  cleanView = createCleanView(app, view.camera);
+  cleanups.push(cleanView.restore);
+  keyboard = createKeyboardInput(inputBlocked, {
+    onToggleUI: cleanView.toggle,
+    onScreenshot: cleanView.requestScreenshot,
+    onCycleCamera() {
+      if (app.matches('.is-watching-arena, .is-sharia-closeup, .is-forest-reunion')) return;
+      getCurrent()?.cameraRig?.cycleMode?.();
+    },
+  });
   cleanups.push(keyboard.dispose);
+  cleanups.push(() => {
+    titleScreen?.dispose();
+    titleScreen = null;
+    titleActive = true;
+  });
   const shared = { app, camera: view.camera, canvas: view.renderer.domElement, keyboard };
-  registerScene('buena_village', returnPoint => createBuenaVillage({ ...shared, returnPoint }));
-  registerScene('wind_port', returnPoint => createWindPort({ ...shared, returnPoint }));
-  registerScene('ars', returnPoint => createArs({ ...shared, returnPoint }));
-  for (const room of BUENA_INTERIORS) {
-    registerScene(room.id, returnPoint => createInteriorScene({ ...shared, ...room, returnPoint }));
+  registerScene('title', () => createTitleScene({ camera: view.camera }));
+  function registerStation(id, factory, room) {
+    registerScene(id, async returnPoint => {
+      const entry = await factory({ ...shared, ...room, returnPoint });
+      entry.timeOfDay = createStationTime(room ? 'buena_village' : id, entry.scene, Boolean(room));
+      return entry;
+    });
   }
-  const village = await switchScene('buena_village', { fadeMs: 0 });
-  recordStationVisit(village?.id);
+  registerStation('buena_village', createBuenaVillage);
+  registerStation('wind_port', createWindPort);
+  registerStation('ars', createArs);
+  registerStation('sharia', createSharia);
+  registerStation('ancient_forest_clearing', createForestClearing);
+  registerStation('magic_ruins', createMagicRuins);
+  for (const room of BUENA_INTERIORS) {
+    registerStation(room.id, createInteriorScene, room);
+  }
 
-  const { signal } = events;
+  async function enterJourney(mode) {
+    keyboard.clear();
+    if (mode === 'start') save({ lang: getLang() });
+    const destinationId = mode === 'continue' ? getContinueScene(load()) : 'buena_village';
+    const destination = await switchScene(destinationId, { fadeMs: 420 });
+    recordStationVisit(destination?.id);
+    titleActive = false;
+  }
+
+  function mountTitleScreen() {
+    titleActive = true;
+    titleScreen = createTitleScreen(app, {
+      onStart: () => enterJourney('start'),
+      onContinue: () => enterJourney('continue'),
+    });
+  }
+
+  async function returnToTitle() {
+    if (titleActive || isTransitioning()) return;
+    titleActive = true;
+    audio.setScene('title');
+    cleanView.restore();
+    keyboard.clear();
+    titleScreen?.dispose();
+    titleScreen = null;
+    try {
+      await switchScene('title', { fadeMs: 420 });
+      mountTitleScreen();
+    } catch (error) {
+      console.error(error);
+      titleActive = false;
+    }
+  }
+
+  mountTitleScreen();
+  await switchScene('title', { fadeMs: 0 });
+
   // Debounce into the existing frame rather than scheduling another render.
   window.addEventListener('resize', () => {
     resizeAt = performance.now() + 100;
   }, { signal });
-  document.addEventListener('visibilitychange', () => {
+  function syncVisibility() {
+    audio.setPaused(document.hidden);
     if (document.hidden) stopLoop();
     else scheduleFrame();
-  }, { signal });
+  }
+  document.addEventListener('visibilitychange', syncVisibility, { signal });
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) scheduleFrame();
+    if (event.persisted) syncVisibility();
   }, { signal });
-  scheduleFrame();
+  syncVisibility();
 }
 
 import.meta.hot?.dispose(dispose);

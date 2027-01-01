@@ -168,11 +168,6 @@ const CITY_ART = `
       <text class="city-ring-label" data-city-ring-label="common" x="550" y="110" />
       <text class="city-ring-label" data-city-ring-label="outer" x="550" y="40" />
     </g>
-    <g class="city-player-marker" data-city-player-marker>
-      <circle class="city-player-halo" r="25" />
-      <path class="city-player-arrow" d="M0-25 11 9 0 4-11 9Z" />
-      <circle class="city-player-dot" r="6" />
-    </g>
     <g class="city-map-compass" transform="translate(76 724)">
       <circle r="30" />
       <path d="M0-25 6 0 0 25-6 0Z" />
@@ -180,6 +175,20 @@ const CITY_ART = `
       <text x="0" y="-34">N</text>
     </g>
   </svg>`;
+
+// Map the playable section of the schematic using its two real landmarks.
+// World +Z points south; the SVG arrow points north at zero degrees.
+function projectPlayer({ position, yaw }, { palace, arena }) {
+  const origin = CITY_LANDMARKS.find(entry => entry.id === 'silver-palace').position;
+  const destination = CITY_LANDMARKS.find(entry => entry.id === 'grand-arena').position;
+  const scaleX = (destination.x - origin.x) / (arena.x - palace.x);
+  const scaleY = (destination.y - origin.y) / (arena.z - palace.z);
+  return {
+    x: origin.x + (position.x - palace.x) * scaleX,
+    y: origin.y + (position.z - palace.z) * scaleY,
+    yaw: Math.atan2(Math.sin(yaw) * scaleX, -Math.cos(yaw) * scaleY),
+  };
+}
 
 function renderSvgBilingual(element, entry) {
   if (!element || !entry) return;
@@ -228,6 +237,13 @@ export function createCityMap(container, { onBack = () => false, player } = {}) 
             <div class="city-map-stage">
               ${CITY_ART}
               <div class="city-map-pins" role="list"></div>
+              <svg class="city-player-layer" viewBox="0 0 ${CITY_MAP_SIZE.width} ${CITY_MAP_SIZE.height}" aria-hidden="true">
+                <g class="city-player-marker" data-city-player-marker>
+                  <circle class="city-player-halo" r="25" />
+                  <path class="city-player-arrow" d="M0-25 11 9 0 4-11 9Z" />
+                  <circle class="city-player-dot" r="6" />
+                </g>
+              </svg>
             </div>
           </div>
         </section>
@@ -404,6 +420,10 @@ export function createCityMap(container, { onBack = () => false, player } = {}) 
   }
 
   function renderPlayer() {
+    centerPlayerButton.disabled = !currentPlayer;
+    playerMarker.style.display = currentPlayer ? '' : 'none';
+    legendCurrent.parentElement.hidden = !currentPlayer;
+    if (!currentPlayer) return;
     const { x, y, yaw } = currentPlayer;
     const degrees = yaw * 180 / Math.PI;
     playerMarker.setAttribute('transform', `translate(${x} ${y}) rotate(${degrees})`);
@@ -535,8 +555,10 @@ export function createCityMap(container, { onBack = () => false, player } = {}) 
     if (reason === 'escape') void onBack();
   }
 
-  function setPlayerPosition(nextPosition = {}) {
-    currentPlayer = { ...currentPlayer, ...nextPosition };
+  function setPlayerPosition(nextPosition = {}, anchors) {
+    if (!nextPosition) currentPlayer = null;
+    else if (anchors) currentPlayer = projectPlayer(nextPosition, anchors);
+    else currentPlayer = { ...currentPlayer, ...nextPosition };
     renderPlayer();
   }
 

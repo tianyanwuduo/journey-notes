@@ -1,3 +1,4 @@
+import { KELLY_SOUP } from '../data/shariaFlavors.js';
 import { getLang, messages, onLangChange, renderBilingual, t } from '../i18n/index.js';
 import { load, onProgressChange } from '../systems/save.js';
 
@@ -22,6 +23,7 @@ export function createWaypointPrompt(container) {
 
   let current = null;
   let activeCaption = null;
+  let captionSeparator;
   let flashTimer = null;
   let toastTimer = null;
   let activeToastProgress = null;
@@ -70,7 +72,8 @@ export function createWaypointPrompt(container) {
   function showCaption(waypoint) {
     // The player may leave this waypoint or approach another before the caption ends.
     activeCaption = messages.captions[waypoint.captionKey];
-    renderBilingual(caption, activeCaption);
+    captionSeparator = waypoint.captionSeparator;
+    renderBilingual(caption, activeCaption, captionSeparator);
     caption.setAttribute('aria-hidden', 'false');
     caption.classList.add('is-visible');
   }
@@ -129,26 +132,18 @@ export function createWaypointPrompt(container) {
     showProgressToast(messages.ui.flavorRecorded, progress);
   }
 
-  function showTrackingToast() {
-    activeToastTemplate = messages.ui.tableTracked;
-    activeToastProgress = null;
-    renderToast();
-    clearTimeout(toastTimer);
-    toast.setAttribute('aria-hidden', 'false');
-    toast.classList.remove('is-visible');
-    void toast.offsetWidth;
-    toast.classList.add('is-visible');
-    toastTimer = setTimeout(hideToast, 2600);
+  function showTrackingToast(target) {
+    showProgressToast(target === KELLY_SOUP.trackTarget ? messages.ui.shariaTableTracked : messages.ui.tableTracked, null);
   }
 
   renderPrompt();
   const unsubscribe = onLangChange(() => {
     renderPrompt();
     renderToast();
-    if (activeCaption) renderBilingual(caption, activeCaption);
+    if (activeCaption) renderBilingual(caption, activeCaption, captionSeparator);
   });
   const stopWatching = onProgressChange(snapshot => {
-    if (snapshot.trackedTarget && snapshot.trackedTarget !== trackedTarget) showTrackingToast();
+    if (snapshot.trackedTarget && snapshot.trackedTarget !== trackedTarget) showTrackingToast(snapshot.trackedTarget);
     trackedTarget = snapshot.trackedTarget;
   });
 
@@ -160,6 +155,9 @@ export function createWaypointPrompt(container) {
     showObservationToast,
     showFlavorToast,
     showTrackingToast,
+    notifyUnlock() {
+      container.dispatchEvent(new Event('journal-unlock'));
+    },
     dispose() {
       unsubscribe();
       stopWatching();

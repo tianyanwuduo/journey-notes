@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VILLAGE_LAYOUT } from '../../data/village.js';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { RIM_STRENGTH, makeToonMaterial } from '../../systems/toon.js';
 import { getTerrainHeight } from './terrain.js';
 
@@ -99,6 +100,7 @@ export function createWindmill() {
     blade.rotation.z = index * Math.PI / 2;
     rotor.add(blade);
   }
+  batchStaticParts(rotor);
   group.add(rotor);
 
   function update(dt) {

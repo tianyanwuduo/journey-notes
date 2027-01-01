@@ -41,9 +41,9 @@ export function createArenaRider(color) {
   }
   return {
     group,
-    update(time, speed) {
-      torso.rotation.x = 0.08 + speed * 0.016;
-      cape.rotation.x = -0.35 + 0.09 * Math.sin(time * 9);
+    update(time, speed, lift) {
+      torso.rotation.x = 0.08 + speed * 0.016 + lift * 0.34;
+      cape.rotation.x = -0.35 + 0.09 * Math.sin(time * 9) + lift * 0.18;
     },
   };
 }

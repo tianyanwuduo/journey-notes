@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BUENA_WAYPOINTS } from '../data/buenaWaypoints.js';
 import { messages, t } from '../i18n/index.js';
 import { getTerrainHeight } from '../scenes/buena/terrain.js';
+import { HINT_LAYER } from './cleanView.js';
 
 const ringRadius = 1.18;
 const iconHeight = 2.55;
@@ -93,6 +94,7 @@ export function createWaypoints({ getPosition } = {}) {
   let elapsed = 0;
   group.name = 'buena-waypoints';
   group.add(...records.map(({ group: waypointGroup }) => waypointGroup));
+  group.traverse(node => node.layers.set(HINT_LAYER));
 
   function animateMarker(record, distance) {
     const proximity = distance / record.definition.radius;

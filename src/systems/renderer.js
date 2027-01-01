@@ -1,21 +1,24 @@
 import * as THREE from 'three';
+import { applyPreset, LIGHTING_PRESETS } from './lightingPresets.js';
 
-const colors = {
-  zenith: 0x75b4ea,
-  lowSky: 0xb0ddf6,
-  horizon: 0xffe2b0,
-  belowHorizon: 0xf1bd95,
-  sun: 0xffd9a3,
-  skyLight: 0xbfdfff,
-  groundLight: 0xa5c785,
-  fill: 0xfff1d6,
-};
+function createWebGLRenderer() {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', { antialias: true });
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  // ANGLE/SwiftShader can report an invalid framebuffer blit when resolving
+  // the multisampled canvas. Context attributes are fixed at creation time.
+  if (info && /SwiftShader/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) && gl.getContextAttributes().antialias) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return new THREE.WebGLRenderer({ antialias: false });
+  }
+  return new THREE.WebGLRenderer({ canvas, antialias: true });
+}
 
 export function createRenderer(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = createWebGLRenderer();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = LIGHTING_PRESETS.warmAfternoon.exposure;
   renderer.shadowMap.enabled = true;
   // Three.js r188 replaces PCFSoftShadowMap with radius-controlled PCF filtering.
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -40,76 +43,13 @@ export function createRenderer(container) {
   return { renderer, camera, resize, dispose };
 }
 
-function createSky(horizon) {
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    // Three.js blends fog after tone mapping. Keep its horizon color identical here.
-    toneMapped: false,
-    uniforms: {
-      zenith: { value: new THREE.Color(colors.zenith) },
-      lowSky: { value: new THREE.Color(colors.lowSky) },
-      horizon: { value: horizon },
-      belowHorizon: { value: new THREE.Color(colors.belowHorizon) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vDirection;
-
-      void main() {
-        vDirection = position;
-        // Follow the camera's rotation only and project the sky onto the far plane.
-        vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
-        gl_Position = clip.xyww;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 zenith;
-      uniform vec3 lowSky;
-      uniform vec3 horizon;
-      uniform vec3 belowHorizon;
-      varying vec3 vDirection;
-
-      void main() {
-        float y = normalize(vDirection).y;
-        vec3 sky = mix(horizon, belowHorizon, smoothstep(0.0, 0.65, -y));
-        sky = mix(sky, lowSky, smoothstep(0.0, 0.2, y));
-        sky = mix(sky, zenith, smoothstep(0.08, 1.0, y));
-        gl_FragColor = vec4(sky, 1.0);
-        #include <colorspace_fragment>
-      }
-    `,
-  });
-
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 16), material);
-  sky.frustumCulled = false;
-  sky.renderOrder = 1;
-  return sky;
-}
-
-export function createOutdoorScene() {
+export function createOutdoorScene(name = 'warmAfternoon', overrides = {}) {
+  // Also accept the original createOutdoorScene({ zenith, sun, ... }) signature.
+  if (typeof name === 'object') {
+    overrides = name;
+    name = 'warmAfternoon';
+  }
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(colors.horizon, 24, 130);
-  scene.add(createSky(scene.fog.color));
-
-  const sun = new THREE.DirectionalLight(colors.sun, 3.2);
-  sun.position.set(84, 54, -48);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 1.5;
-  sun.shadow.bias = -0.0002;
-  sun.shadow.normalBias = 0.04;
-
-  const shadowCamera = sun.shadow.camera;
-  const extent = 64;
-  shadowCamera.left = shadowCamera.bottom = -extent;
-  shadowCamera.right = shadowCamera.top = extent;
-  shadowCamera.near = 1;
-  shadowCamera.far = 220;
-  shadowCamera.updateProjectionMatrix();
-
-  const hemisphere = new THREE.HemisphereLight(colors.skyLight, colors.groundLight, 1.65);
-  const fill = new THREE.DirectionalLight(colors.fill, 0.45);
-  fill.position.set(-3, 2, 4);
-  scene.add(sun, sun.target, hemisphere, fill);
+  applyPreset(scene, name, { duration: 0, overrides });
   return scene;
 }

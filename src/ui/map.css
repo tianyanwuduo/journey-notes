@@ -422,6 +422,16 @@
   box-shadow: 0 0 0 2px #ffe0a155, 1px 2px 2px #3f2a1a55;
 }
 
+.map-pin.is-lit::before {
+  border-color: #795020;
+  background: radial-gradient(circle at 48% 52%, #fff6a6, #db912d 66%, #915422);
+  box-shadow: 0 0 0 2px #fff2b2, 0 0 12px 5px #ffc54dc9;
+}
+
+.map-pin.is-lit .map-pin-dot {
+  background: #643618;
+}
+
 .map-pin.is-tracked::after {
   content: '';
   position: absolute;

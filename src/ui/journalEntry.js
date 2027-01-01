@@ -1,10 +1,12 @@
 import {
   getCharacterNote,
   getJournalStation,
+  getStationSummary,
   isCharacterUnlocked,
   JOURNAL_CHARACTERS,
 } from '../data/journalDetails.js';
 import { WORLD_REGIONS } from '../data/worldStops.js';
+import { FOREST_MEMORY, hasForestMemory } from '../data/forestMemory.js';
 import { messages, renderBilingual, t } from '../i18n/index.js';
 import { trackJournalTable } from '../systems/journalProgress.js';
 
@@ -18,6 +20,10 @@ export function createJournalEntry(container, { onTrack } = {}) {
     <div class="journal-landscape" aria-hidden="true"></div>
     <h3 id="journal-entry-title"></h3>
     <p class="journal-entry-summary"></p>
+    <section class="journal-detail-block journal-memory" hidden>
+      <h4></h4>
+      <p></p>
+    </section>
     <section class="journal-character-section" aria-labelledby="journal-character-heading">
       <h4 id="journal-character-heading" class="journal-section-heading"></h4>
       <div class="journal-character-tabs" role="tablist"></div>
@@ -59,6 +65,7 @@ export function createJournalEntry(container, { onTrack } = {}) {
   const visit = container.querySelector('.journal-visit');
   const title = container.querySelector('h3');
   const summary = container.querySelector('.journal-entry-summary');
+  const memory = container.querySelector('.journal-memory');
   const characterHeading = container.querySelector('#journal-character-heading');
   const characterTabs = container.querySelector('.journal-character-tabs');
   const characterNoteName = container.querySelector('.journal-character-note-name');
@@ -81,6 +88,7 @@ export function createJournalEntry(container, { onTrack } = {}) {
   let activeCharacter = JOURNAL_CHARACTERS[0].id;
   let currentStation = null;
   let currentSnapshot = null;
+  let currentTable = null;
 
   characterTabs.innerHTML = JOURNAL_CHARACTERS.map(character => `
     <button type="button" class="journal-character-tab" data-character="${character.id}"
@@ -124,11 +132,14 @@ export function createJournalEntry(container, { onTrack } = {}) {
   }
 
   function renderFlavorDetail(flavor, snapshot) {
+    currentTable = flavor.trackTarget;
     const marked = snapshot.trackedTarget === flavor.trackTarget;
+    const locked = flavor.requiresTaste && !snapshot.flavors.includes(flavor.id);
     renderBilingual(flavorAnecdoteHeading, messages.journal.anecdote, '');
-    renderBilingual(flavorAnecdote, flavor.anecdote, '');
+    renderBilingual(flavorAnecdote, locked ? messages.journal.tasteToUnlock : flavor.anecdote, '');
     renderBilingual(recipeHeading, messages.journal.recipe, '');
-    renderRecipe(flavor.recipe);
+    recipeHeading.closest('.journal-recipe-block').hidden = Boolean(locked);
+    renderRecipe(locked ? [] : flavor.recipe);
     renderBilingual(tasteHeading, messages.journal.tastePlace, '');
     renderBilingual(tastePlace, flavor.tastePlace, '');
     renderBilingual(markTable, marked ? messages.journal.tableMarked : messages.journal.markTable, '');
@@ -137,11 +148,12 @@ export function createJournalEntry(container, { onTrack } = {}) {
     markTable.title = t(marked ? messages.journal.tableMarked : messages.journal.markTable);
   }
 
-  function renderObservationDetail(observation) {
+  function renderObservationDetail(observation, recorded) {
     renderBilingual(locationHeading, messages.journal.location, '');
     renderBilingual(location, observation.location, '');
     renderBilingual(noteHeading, messages.journal.observationNote, '');
-    renderBilingual(note, observation.note, '');
+    const locked = observation.requiresObservation && !recorded;
+    renderBilingual(note, locked ? messages.journal.observeToUnlock : observation.note, '');
   }
 
   function render(item, snapshot, category = 'footprints') {
@@ -169,12 +181,19 @@ export function createJournalEntry(container, { onTrack } = {}) {
     renderBilingual(title, item.name);
     const hasSummary = category === 'footprints';
     summary.hidden = !hasSummary;
-    if (hasSummary) renderBilingual(summary, item.description, '');
+    if (hasSummary) renderBilingual(summary, getStationSummary(item, snapshot), '');
+    const remembered = hasSummary && hasForestMemory(station, snapshot);
+    container.classList.toggle('has-memory', remembered);
+    memory.hidden = !remembered;
+    if (remembered) {
+      renderBilingual(memory.querySelector('h4'), FOREST_MEMORY.title);
+      renderBilingual(memory.querySelector('p'), FOREST_MEMORY.note, '');
+    }
     renderCharacter(station, snapshot);
     flavorSection.hidden = category !== 'flavors';
     observationSection.hidden = category !== 'observations';
     if (category === 'flavors') renderFlavorDetail(item, snapshot);
-    if (category === 'observations') renderObservationDetail(item);
+    if (category === 'observations') renderObservationDetail(item, itemCollected);
   }
 
   for (const { character, button } of tabs) {
@@ -184,7 +203,7 @@ export function createJournalEntry(container, { onTrack } = {}) {
     }, { signal });
   }
   markTable.addEventListener('click', () => {
-    trackJournalTable();
+    trackJournalTable(currentTable);
     onTrack?.();
   }, { signal });
 

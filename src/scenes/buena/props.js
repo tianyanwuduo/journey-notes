@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { makeToonMaterial } from '../../systems/toon.js';
 import { getTerrainHeight } from './terrain.js';
 
+const fenceBlock = new THREE.BoxGeometry();
 const fenceSegments = [
   [[-18, 11], [-18, -1]],
   [[-18, -1], [-10, -1]],
@@ -45,19 +47,19 @@ function createFenceSegment(group, start, end, materials, index) {
   const length = Math.hypot(dx, dz);
   const angle = Math.atan2(-dz, dx);
   const count = Math.max(2, Math.ceil(length / 2.3) + 1);
-  const postGeometry = new THREE.BoxGeometry(0.18, 1.18, 0.18);
-  const railGeometry = new THREE.BoxGeometry(length, 0.13, 0.13);
 
   for (let postIndex = 0; postIndex < count; postIndex++) {
     const t = postIndex / (count - 1);
     const x = ax + dx * t;
     const z = az + dz * t;
-    const post = addMesh(group, postGeometry, materials.wood, `fence-${index}-post`);
+    const post = addMesh(group, fenceBlock, materials.wood, `fence-${index}-post`);
+    post.scale.set(0.18, 1.18, 0.18);
     post.position.set(x, getTerrainHeight(x, z) + 0.59, z);
     post.rotation.y = angle;
   }
   for (const y of [0.52, 0.88]) {
-    const rail = addMesh(group, railGeometry, materials.wood, `fence-${index}-rail`);
+    const rail = addMesh(group, fenceBlock, materials.wood, `fence-${index}-rail`);
+    rail.scale.set(length, 0.13, 0.13);
     rail.position.set((ax + bx) / 2, getTerrainHeight((ax + bx) / 2, (az + bz) / 2) + y, (az + bz) / 2);
     rail.rotation.y = angle;
   }
@@ -67,6 +69,7 @@ function createFences(materials) {
   const group = new THREE.Group();
   group.name = 'village-fence-sections';
   fenceSegments.forEach(([start, end], index) => createFenceSegment(group, start, end, materials, index));
+  batchStaticParts(group);
   return group;
 }
 

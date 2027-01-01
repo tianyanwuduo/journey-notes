@@ -1,4 +1,5 @@
 import { messages } from './messages.js';
+import { isEditing } from '../systems/input.js';
 import { load, patch } from '../systems/save.js';
 
 export { messages };
@@ -45,8 +46,7 @@ function handleLangKey(event) {
   if (event.defaultPrevented || event.repeat || event.isComposing) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
 
-  const focused = document.activeElement;
-  if (focused?.isContentEditable || focused?.matches('input, textarea, select, [role="textbox"]')) return;
+  if (isEditing(document.activeElement)) return;
   toggleLang();
 }
 

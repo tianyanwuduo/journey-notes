@@ -9,10 +9,16 @@ export function recordStationVisit(id) {
   const station = JOURNAL_STATIONS.find(stop => stop.id === id || stop.legacyId === id);
   if (!station) return;
   const snapshot = load();
-  if (!station.isVisited(snapshot)) patch({ visitedStations: [...snapshot.visitedStations, station.id] });
+  // Footprints keep first-arrival order; continuing also needs to follow revisits.
+  const visited = station.isVisited(snapshot);
+  if (visited && snapshot.lastStation === station.id) return;
+  const changes = { lastStation: station.id };
+  if (!visited) changes.visitedStations = [...snapshot.visitedStations, station.id];
+  patch(changes);
 }
 
 export function trackStation(id) {
+  if (!id) return load();
   const station = JOURNAL_STATIONS.find(stop => stop.id === id || stop.legacyId === id);
   if (!station) return load();
   const snapshot = load();
@@ -26,14 +32,14 @@ export function trackStation(id) {
 
 export const JOURNAL_TABLE_TARGET = 'inn-stew-table';
 
-export function trackJournalTable() {
+export function trackJournalTable(target = JOURNAL_TABLE_TARGET) {
   const snapshot = load();
   if (
-    snapshot.trackedTarget === JOURNAL_TABLE_TARGET
+    snapshot.trackedTarget === target
     && !snapshot.trackedStation
     && !snapshot.trackedCityLandmark
   ) return snapshot;
-  return patch({ trackedTarget: JOURNAL_TABLE_TARGET, trackedStation: null, trackedCityLandmark: null });
+  return patch({ trackedTarget: target, trackedStation: null, trackedCityLandmark: null });
 }
 
 export function trackCityLandmark(id) {

@@ -1,3 +1,5 @@
+import { decoratePalace } from './manor.js';
+import { loadCourt, dress } from './cast.js';
 import * as THREE from 'three';
 import { createTravelMage } from '../../entities/rudeus.js';
 import { createVillager } from '../../entities/villager.js';
@@ -5,7 +7,9 @@ import { messages, onLangChange, renderBilingual } from '../../i18n/index.js';
 import * as cameraRig from '../../systems/cameraRig.js';
 import { createInteractionSystem } from '../../systems/interaction.js';
 import { createPlayerController } from '../../systems/playerController.js';
+import { bindDuskLights } from '../../systems/lightingPresets.js';
 import { createOutdoorScene } from '../../systems/renderer.js';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { makeToonMaterial, RIM_STRENGTH } from '../../systems/toon.js';
 import { createWaypointPrompt } from '../../ui/waypointPrompt.js';
 import { createGrandArena } from './arena.js';
@@ -13,6 +17,7 @@ import { ARENA_ANGLE, constrainArsBoundary } from './arenaLayout.js';
 import { createArenaShow } from './arenaShow.js';
 
 const WALL_RADIUS = 40;
+const cube = new THREE.BoxGeometry();
 const PLAYER_RADIUS = 0.55;
 const PLAYABLE_RADIUS = 36.25;
 const GATE_ANGLE = Math.PI;
@@ -24,7 +29,9 @@ const ARS_LAYOUT = Object.freeze({
 });
 
 const PALACE_OBSTACLES = Object.freeze([
-  Object.freeze({ minX: -13.5, maxX: 13.5, minZ: -37.5, maxZ: -29.2 }),
+  Object.freeze({ minX: -14.5, maxX: 14.5, minZ: -37.5, maxZ: -28.8 }),
+  Object.freeze({ minX: -14.2, maxX: -10, minZ: -36.95, maxZ: -27.45 }),
+  Object.freeze({ minX: 10, maxX: 14.2, minZ: -36.95, maxZ: -27.45 }),
   Object.freeze({ minX: -15.5, maxX: -13.1, minZ: -29.6, maxZ: -15.4 }),
   Object.freeze({ minX: 13.1, maxX: 15.5, minZ: -29.6, maxZ: -15.4 }),
 ]);
@@ -45,7 +52,8 @@ function addMesh(group, geometry, material, name, { castShadow = true, receiveSh
 }
 
 function addBox(group, size, position, material, name, rotationY = 0) {
-  const mesh = addMesh(group, new THREE.BoxGeometry(...size), material, name);
+  const mesh = addMesh(group, cube, material, name);
+  mesh.scale.set(...size);
   mesh.position.set(position.x, position.y, position.z);
   mesh.rotation.y = rotationY;
   return mesh;
@@ -120,17 +128,19 @@ function createPlaza(materials) {
     ring.position.y = 0.14;
   }
 
+  const spokes = [];
   for (let index = 0; index < 16; index++) {
     const angle = index * Math.PI / 8;
-    const points = [
+    spokes.push(
       new THREE.Vector3(Math.sin(angle) * 5, 0.145, Math.cos(angle) * 5),
       new THREE.Vector3(Math.sin(angle) * 35, 0.145, Math.cos(angle) * 35),
-    ];
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
-    const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x77766f }));
-    line.name = `ars-plaza-radial-paving-${index}`;
-    group.add(line);
+    );
   }
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(spokes),
+    new THREE.LineBasicMaterial({ color: 0x77766f }));
+  lines.name = 'ars-plaza-radial-paving';
+  group.add(lines);
+  batchStaticParts(group);
   return group;
 }
 
@@ -150,6 +160,22 @@ function createTower(group, position, materials, name) {
     13.7,
     position.z,
   );
+  const windows = new THREE.Group();
+  windows.position.set(position.x, 0, position.z);
+  group.add(windows);
+  for (let i = 0; i < 12; i++) {
+    const angle = (i + .5) * Math.PI / 6;
+    const bay = new THREE.Group();
+    bay.rotation.y = angle;
+    windows.add(bay);
+    addBox(bay, [1.04, 1.79, .18], { x: 0, y: 9.75, z: 3.33 }, materials.wallShade, 'tower-recess');
+    addBox(bay, [.66, 1.52, .13], { x: 0, y: 9.75, z: 3.4 }, materials.lampGlow, 'tower-window');
+    addBox(bay, [.09, 1.52, .14], { x: 0, y: 9.75, z: 3.43 }, materials.iron, 'tower-mullion');
+    addBox(bay, [1.35, .19, .58], { x: 0, y: 8.8, z: 3.4 }, materials.arch, 'tower-sill');
+  }
+  for (const y of [4.3, 11.44]) {
+    addMesh(windows, new THREE.CylinderGeometry(3.88, 3.72, .32, 12), materials.wallShade, 'tower-cornice').position.y = y;
+  }
   const band = addMesh(group, new THREE.TorusGeometry(3.5, 0.13, 6, 16), materials.wallShade, `${name}-band`);
   band.rotation.x = Math.PI / 2;
   band.position.set(position.x, 8.2, position.z);
@@ -190,6 +216,7 @@ function createCityWalls(materials) {
   );
   gateArch.position.set(0, 6.1, -WALL_RADIUS - 1.05);
   addBox(group, [12.6, 0.8, 1.4], { x: 0, y: 0.45, z: -WALL_RADIUS - 0.5 }, materials.arch, 'ars-south-gate-threshold');
+  batchStaticParts(group);
   return group;
 }
 
@@ -241,12 +268,22 @@ function createColumn(group, position, materials, name) {
   );
 }
 
-function createFlowerBed(group, position, materials, name) {
+function createFlowerBed(group, position, materials, name, roses) {
   addBox(group, [4.8, 0.18, 2.25], { x: position.x, y: 0.19, z: position.z }, materials.gardenBed, `${name}-soil`);
   addBox(group, [5.05, 0.24, 0.16], { x: position.x, y: 0.27, z: position.z - 1.12 }, materials.marble, `${name}-front-border`);
   addBox(group, [5.05, 0.24, 0.16], { x: position.x, y: 0.27, z: position.z + 1.12 }, materials.marble, `${name}-back-border`);
   for (let index = 0; index < 3; index++) {
     const x = position.x - 1.55 + index * 1.55;
+    if (roses) {
+      const bush = roses.clone();
+      const bounds = new THREE.Box3().setFromObject(bush);
+      const scale = 1.17 / (bounds.max.x - bounds.min.x);
+      bush.scale.multiplyScalar(scale);
+      bush.position.set(x, .25 - bounds.min.y * scale, position.z);
+      bush.rotation.y = index * 2;
+      group.add(bush);
+      continue;
+    }
     const shrub = addMesh(group, new THREE.SphereGeometry(0.5, 10, 7), materials.hedge, `${name}-shrub-${index}`);
     shrub.position.set(x, 0.63, position.z + (index % 2 ? 0.25 : -0.25));
     shrub.scale.set(1.15, 0.72, 0.82);
@@ -255,7 +292,7 @@ function createFlowerBed(group, position, materials, name) {
   }
 }
 
-function createPalaceCourtyard(materials) {
+function createPalaceCourtyard(materials, { roses, manor }) {
   const group = new THREE.Group();
   group.name = 'ars-silver-palace-courtyard';
   addBox(group, [29, 0.22, 15], { x: 0, y: 0.18, z: -22.3 }, materials.marble, 'ars-palace-courtyard-floor');
@@ -305,7 +342,9 @@ function createPalaceCourtyard(materials) {
     { x: 8.5, z: -18.5 },
     { x: -8.5, z: -26.1 },
     { x: 8.5, z: -26.1 },
-  ].entries()) createFlowerBed(group, position, materials, `ars-courtyard-flower-bed-${index}`);
+  ].entries()) createFlowerBed(group, position, materials, `ars-courtyard-flower-bed-${index}`, roses);
+  decoratePalace(group, manor, materials);
+  batchStaticParts(group, part => !flags.includes(part));
   return {
     group,
     update(elapsed) {
@@ -366,13 +405,24 @@ function createAfternoonTeaTable(materials) {
     chair.name = `ars-tea-chair-${index}`;
     chair.position.set(x, 0, 0.1);
     addBox(chair, [0.85, 0.18, 0.85], { x: 0, y: 0.55, z: 0 }, materials.tableWood, 'tea-chair-seat');
-    addBox(chair, [0.85, 1.15, 0.14], { x: 0, y: 1.05, z: 0.35 }, materials.tableWood, 'tea-chair-back');
+    for (const dx of [-.33, .33]) {
+      for (const dz of [-.33, .33]) {
+        addBox(chair, [.075,.52,.075], { x: dx, y: .26, z: dz }, materials.tableWood, 'chair-leg');
+      }
+    }
+    for (let i = -2; i <= 2; i++) {
+      addBox(chair, [.06,.78,.065], { x: i*.166, y: 1, z: .36 }, materials.tableWood, 'chair-spindle');
+    }
+    addBox(chair, [.82,.15,.09], { x: 0, y: 1.38, z: .36 }, materials.tableWood, 'chair-rail');
+    chair.rotation.y = Math.sign(x)*Math.PI/2;
     group.add(chair);
   }
+  group.position.y = .29;
+  group.scale.setScalar(.71);
   return group;
 }
 
-function createArsNobles() {
+function createArsNobles(court) {
   const definitions = [
     {
       id: 'ars-noble-lady',
@@ -410,7 +460,8 @@ function createArsNobles() {
   const group = new THREE.Group();
   group.name = 'ars-palace-courtyard-nobles';
   const records = definitions.map((definition) => {
-    const character = createVillager(definition);
+    const outfit = definition.palette.bottomStyle === 'skirt' ? court.lady : court.lord;
+    const character = outfit ? dress(outfit, definition) : createVillager(definition);
     const curve = new THREE.CatmullRomCurve3(
       definition.route.map(({ x, z }) => new THREE.Vector3(x, 0, z)),
       true,
@@ -500,32 +551,38 @@ function createStreetLights(materials) {
     group.add(lamp);
     lights.push({ pointLight, phase: index * 0.7 });
   }
-  return {
-    group,
-    update(elapsed) {
-      lights.forEach(({ pointLight, phase }) => {
-        pointLight.intensity = 0.42 + Math.sin(elapsed * 1.7 + phase) * 0.06;
-      });
-    },
-  };
+  batchStaticParts(group);
+  let time = 0, strength = 0.42;
+  function update(elapsed) {
+    time = elapsed;
+    for (const { pointLight, phase } of lights) {
+      pointLight.intensity = strength + Math.sin(time * 1.7 + phase) * 0.06;
+    }
+  }
+  function setDusk(dusk) {
+    materials.lampGlow.emissiveIntensity = 1.45 + 1.35 * dusk;
+    strength = 0.42 + 1.8 * dusk;
+    update(time);
+  }
+  return { group, update, setDusk };
 }
 
 function createArsMovement() {
   function resolveAxis(position, velocity, dt, axis) {
     const next = position[axis] + velocity[axis] * dt;
+    let limit = next;
     const otherAxis = axis === 'x' ? 'z' : 'x';
     for (const obstacle of PALACE_OBSTACLES) {
       const min = axis === 'x' ? obstacle.minX - PLAYER_RADIUS : obstacle.minZ - PLAYER_RADIUS;
       const max = axis === 'x' ? obstacle.maxX + PLAYER_RADIUS : obstacle.maxZ + PLAYER_RADIUS;
       const otherMin = axis === 'x' ? obstacle.minZ - PLAYER_RADIUS : obstacle.minX - PLAYER_RADIUS;
       const otherMax = axis === 'x' ? obstacle.maxZ + PLAYER_RADIUS : obstacle.maxX + PLAYER_RADIUS;
-      if (next >= min && next <= max && position[otherAxis] >= otherMin && position[otherAxis] <= otherMax) {
-        position[axis] = velocity[axis] > 0 ? min : max;
-        velocity[axis] = 0;
-      } else {
-        position[axis] = next;
-      }
+      if (position[otherAxis] <= otherMin || position[otherAxis] >= otherMax) continue;
+      if (position[axis] <= min) limit = Math.min(limit, min);
+      if (position[axis] >= max) limit = Math.max(limit, max);
     }
+    if (limit !== next) velocity[axis] = 0;
+    position[axis] = limit;
   }
 
   return (position, velocity, dt) => {
@@ -568,31 +625,31 @@ function mountArsTitle(app) {
   };
 }
 
-export function createArs({ app, camera, canvas, keyboard, returnPoint } = {}) {
-  const scene = createOutdoorScene();
+export async function createArs({ app, camera, canvas, keyboard, returnPoint } = {}) {
+  const court = await loadCourt();
+  const scene = createOutdoorScene('sunset', {
+    fogColor: 0xc78673, fogDensity: 0.009, fill: 0xffb478, fillIntensity: 1.3,
+  });
   scene.name = 'ars-royal-capital';
-  scene.fog.color.set(0xc78673);
-  scene.fog.near = 25;
-  scene.fog.far = 145;
-  // Extend the sun's shadow frustum along the new south-east district.
-  const shadowCamera = scene.children.find(light => light.isDirectionalLight && light.castShadow).shadow.camera;
+  // The arena projects lower in the shadow map while arriving from the forest.
+  const shadowCamera = scene.getObjectByName('sun').shadow.camera;
   shadowCamera.left = -96;
   shadowCamera.right = 48;
+  shadowCamera.bottom = -80;
   shadowCamera.updateProjectionMatrix();
-  const sunsetFill = new THREE.DirectionalLight(0xffa15e, 1.15);
-  sunsetFill.position.set(-36, 38, 26);
-  scene.add(sunsetFill);
 
   const materials = createMaterials();
   const plaza = createPlaza(materials);
   const walls = createCityWalls(materials);
   const fountain = createFountain(materials);
-  const palace = createPalaceCourtyard(materials);
+  const palace = createPalaceCourtyard(materials, court);
   const teaTable = createAfternoonTeaTable(materials);
-  const nobles = createArsNobles();
+  batchStaticParts(teaTable);
+  const nobles = createArsNobles(court);
   const streetLights = createStreetLights(materials);
+  bindDuskLights(scene, streetLights.setDusk);
   const arena = createGrandArena(camera);
-  const mage = createTravelMage();
+  const mage = court.ranger ? dress(court.ranger) : createTravelMage();
   const startPosition = returnPoint?.player?.position ?? ARS_LAYOUT.spawn;
   const playerController = createPlayerController({
     position: startPosition,
@@ -602,7 +659,11 @@ export function createArs({ app, camera, canvas, keyboard, returnPoint } = {}) {
   });
 
   scene.add(plaza, walls, fountain.group, palace.group, teaTable, nobles.group, streetLights.group, arena.group, mage.group);
-  const arenaShow = createArenaShow(arena.group, playerController, camera);
+  const arenaShow = createArenaShow(arena.group, playerController, camera, watching => {
+    app?.classList.toggle('is-watching-arena', watching);
+    arena.viewingMark.visible = !watching;
+    mage.group.visible = !watching;
+  });
   arena.group.updateMatrixWorld(true);
   const removeTitle = mountArsTitle(app);
   const teaTarget = {
@@ -648,9 +709,9 @@ export function createArs({ app, camera, canvas, keyboard, returnPoint } = {}) {
   cameraRig.initCameraRig(camera, canvas, orbit?.yaw ?? 0, orbit ? { pitch: orbit.pitch, distance: orbit.distance } : {});
   const arsCamera = {
     ...cameraRig,
-    update(dt, position) {
-      cameraRig.update(dt, position);
-      mage.group.visible = arena.adjustCamera(dt, position);
+    update(dt, position, elapsed) {
+      cameraRig.update(dt, position, elapsed);
+      mage.group.visible = arena.adjustCamera(dt, position, cameraRig.getCinematicWeight()) && !arenaShow.isPlaying();
     },
   };
   const initial = playerController.getState();
@@ -675,11 +736,13 @@ export function createArs({ app, camera, canvas, keyboard, returnPoint } = {}) {
   function dispose() {
     interaction?.dispose();
     nobles.dispose();
+    scene.traverse(node => node.skeleton?.dispose());
     arenaShow.dispose();
     arena.dispose();
     cameraRig.dispose();
     removeTitle();
   }
 
-  return { scene, playerController, cameraRig: arsCamera, interaction, update, dispose };
+  const cityMapAnchors = { palace: ARS_LAYOUT.palace, arena: arena.group.position };
+  return { scene, playerController, cameraRig: arsCamera, cityMapAnchors, interaction, update, dispose };
 }

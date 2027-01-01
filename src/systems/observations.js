@@ -8,6 +8,7 @@ import {
 } from '../entities/wildlife.js';
 import { BUENA_OBSERVATIONS, OBSERVATION_IDS, OBSERVATION_TOTAL } from '../data/buenaObservations.js';
 import { load } from './save.js';
+import { HINT_LAYER } from './cleanView.js';
 import { getTerrainHeight } from '../scenes/buena/terrain.js';
 
 const ringGeometry = new THREE.RingGeometry(0.82, 0.88, 48);
@@ -77,6 +78,8 @@ function createMarker(id) {
   aura.rotation.x = -Math.PI / 2;
   aura.position.y = 0.035;
   aura.renderOrder = 1;
+  ring.layers.set(HINT_LAYER);
+  aura.layers.set(HINT_LAYER);
   return { ring, aura };
 }
 

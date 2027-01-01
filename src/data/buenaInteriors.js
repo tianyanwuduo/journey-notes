@@ -6,6 +6,6 @@ export const BUENA_INTERIORS = [
   },
   {
     id: 'north_cottage_interior', doorId: 'north-cottage-door', style: 'inn-dining',
-    promptKey: 'enterCottage', promptKeyPosition: 'after',
+    promptKey: 'enterInn', promptKeyPosition: 'after',
   },
 ];

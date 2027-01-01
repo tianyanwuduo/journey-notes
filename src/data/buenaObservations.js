@@ -1,3 +1,5 @@
+import { RUINS_OBSERVATIONS } from './ruinsObservations.js';
+
 const point = (x, y, z) => Object.freeze({ x, y, z });
 const cameraPose = (position, target, duration = 1.6) => Object.freeze({
   position: point(...position),
@@ -58,5 +60,9 @@ export const BUENA_OBSERVATIONS = Object.freeze([
   ),
 ]);
 
-export const OBSERVATION_IDS = Object.freeze(BUENA_OBSERVATIONS.map(({ discoveryId }) => discoveryId));
+// Share the journal count across stations, keeping wildlife local to Buena.
+export const OBSERVATION_IDS = Object.freeze([
+  ...BUENA_OBSERVATIONS.map(({ discoveryId }) => discoveryId),
+  ...RUINS_OBSERVATIONS.map(({ id }) => id),
+]);
 export const OBSERVATION_TOTAL = 79;

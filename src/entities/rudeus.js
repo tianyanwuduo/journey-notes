@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticParts } from '../systems/staticParts.js';
 import { makeToonMaterial } from '../systems/toon.js';
 import { ANKLE_HEIGHT, LEG_SEGMENT, createMageMotion } from './mageMotion.js';
 
@@ -31,8 +32,8 @@ const ivory = cloth(0xfff6dc, false);
 const amber = cloth(0xd78232, false);
 const robe = cloth(0x9397a3);
 const lining = cloth(0x40475c, 0.16);
-const cape = cloth(0x216276, 0.26);
-const scarf = cloth(0x359899, 0.25);
+const travelColors = { cape: cloth(0x216276, 0.26), scarf: cloth(0x359899, 0.25) };
+const yellowColors = { cape: cloth(0xffca25, 0.26), scarf: cloth(0xffed8a, 0.25) };
 const leather = cloth(0x80442b, 0.13);
 const sole = cloth(0x422633, false);
 const brass = cloth(0xf1ae4a, 0.25);
@@ -56,7 +57,27 @@ function part(parent, geometry, material, x, y, z, sx, sy, sz) {
   return mesh;
 }
 
-function makeHead(torso) {
+function addHood(head) {
+  const hood = pivot(head, 'yellow-hood', 0, 0.247, 0);
+  // Revolve around the face axis, leaving the front open. The raised back
+  // seam gathers into a point; the rolled edge turns in towards the cheeks.
+  function clothPanel(profile, material) {
+    const geometry = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), 32);
+    geometry.rotateX(Math.PI / 2);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), z = p.getZ(i);
+      const fold = THREE.MathUtils.smoothstep(-z, 0.14, 0.49);
+      p.setXYZ(i, p.getX(i) * (1 - 0.26 * y), y * 1.12 + 0.225 * fold, z + y * 0.16);
+    }
+    geometry.computeVertexNormals();
+    part(hood, geometry, material, 0, 0, 0, 1, 1, 1);
+  }
+  clothPanel([[0, -0.49], [0.15, -0.37], [0.29, -0.23], [0.342, -0.05], [0.33, 0.11], [0.3, 0.207]], yellowColors.cape);
+  clothPanel([[0.3, 0.207], [0.306, 0.226], [0.291, 0.255], [0.266, 0.244], [0.245, 0.14]], yellowColors.scarf);
+}
+
+function makeHead(torso, hooded) {
   const head = pivot(torso, 'head', 0, 0.54, 0.014);
   const face = pivot(head, 'face');
   part(face, ball, skin, 0, 0.25, 0.03, 0.254, 0.25, 0.235);
@@ -84,20 +105,28 @@ function makeHead(torso) {
   part(bangs, lock, hair, -0.057, 0.383, 0.229, 0.092, 0.318, 0.071).rotation.z = -0.68;
   part(bangs, lock, chestnut, 0.017, 0.401, 0.236, 0.081, 0.301, 0.064).rotation.z = -0.39;
   part(bangs, lock, hair, 0.145, 0.389, 0.194, 0.087, 0.291, 0.075).rotation.z = 0.52;
-  part(bangs, lock, chestnut, -0.052, 0.531, 0.04, 0.058, 0.309, 0.1).rotation.z = -1.96;
+  if (!hooded) part(bangs, lock, chestnut, -0.052, 0.531, 0.04, 0.058, 0.309, 0.1).rotation.z = -1.96;
   for (const y of [0.335, 0.362]) {
     part(bangs, box, brass, 0.182, y, 0.261, 0.085, 0.012, 0.012).rotation.set(0, 0.44, -0.28);
   }
-  for (let i = -2; i <= 2; i++) {
-    const angle = i * 0.47;
-    const tuft = part(hairRoot, lock, hair, Math.sin(angle) * 0.211, 0.206,
-      -0.061 - Math.cos(angle) * 0.198, 0.09, 0.277, 0.059);
-    tuft.rotation.set(0.15, -angle, -0.22);
+  batchStaticParts(face);
+  if (hooded) {
+    hairRoot.scale.set(0.92, 0.96, 0.96);
+    addHood(head);
+  } else {
+    for (let i = -2; i <= 2; i++) {
+      const angle = i * 0.47;
+      const tuft = part(hairRoot, lock, hair, Math.sin(angle) * 0.211, 0.206,
+        -0.061 - Math.cos(angle) * 0.198, 0.09, 0.277, 0.059);
+      tuft.rotation.set(0.15, -angle, -0.22);
+    }
   }
+  // The locks have custom vertices; keep the two larger hair volumes separate.
+  batchStaticParts(hairRoot, part => part.geometry !== ball);
   return head;
 }
 
-function makeCoat(torso) {
+function makeCoat(torso, { cape, scarf }) {
   part(torso, flare, robe, 0, 0.26, 0, 0.201, 0.443, 0.146).rotation.x = Math.PI;
   part(torso, band, skin, 0, 0.531, 0, 0.09, 0.143, 0.084);
   part(torso, box, lining, 0, 0.243, 0.131, 0.035, 0.29, 0.014).rotation.x = 0.085;
@@ -155,12 +184,13 @@ function makeLimbs(hips, torso, side) {
 }
 
 /** Origin at the soles, +Y up, +Z forward. The controller owns the root transform. */
-export function createTravelMage() {
+export function createTravelMage({ yellowCloak = false } = {}) {
   const group = pivot(null, 'root');
   const hips = pivot(group, 'hips');
   const torso = pivot(hips, 'torso');
-  const head = makeHead(torso);
-  const cloak = makeCoat(torso);
+  const head = makeHead(torso, yellowCloak);
+  const cloak = makeCoat(torso, yellowCloak ? yellowColors : travelColors);
+  if (yellowCloak) cloak.scale.set(1.34, 1.76, 1.45);
   const limbs = [-1, 1].map((side) => makeLimbs(hips, torso, side));
   const motion = createMageMotion({ hips, torso, head, cloak, limbs });
   const update = (dt, state) => motion(dt, state);

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 210" fill="none" stroke="#514251" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <radialGradient id="sky">
+      <stop stop-color="#99abc9"/>
+      <stop offset=".7" stop-color="#bdc9dd"/>
+      <stop offset="1" stop-color="#e1e8f1" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="flakes" width="49" height="33" patternUnits="userSpaceOnUse">
+      <path d="M5 21h1m23-16h.4m10 22h.6" stroke="#fff" stroke-width="3.1"/>
+    </pattern>
+    <g id="gable">
+      <path fill="#b6b6bc" d="M0 0v-63l38-43 51 14 23 39v39Z"/>
+      <path fill="#fae5ce" d="M0 0v-63l38-43 39 43v54Z"/>
+      <path fill="#fff" d="M-7-57l44-57 54 14 29 51-43-9-39-46L0-55Z"/>
+      <path d="M38-105v101m0-108 42 49 34 7M0-59l77 2 34 5M0-35l77-2 34-1M3-58l32 22m6 0 33-20M0 0l80-8 36-5"/>
+      <path fill="#ffba55" d="M8-29h18v19L8-9Zm44-3h16v18l-16 2Zm-20-46h12v13H32Zm54 48h8v9h-8Z"/>
+      <path d="M17-30v20M8-22h18m34-10v19m-8-12h16"/>
+      <path fill="#fff" d="M-9 4Q4-11 28-6l24-3q9-8 33-5l23-3"/>
+    </g>
+    <g id="lamp">
+      <path d="M0 0v8m-6 3 6-4 6 4Z" fill="#554452"/>
+      <path d="M-5 11H5L3 21h-6Z" fill="#ffb03f"/>
+      <path d="M0 21v3"/>
+    </g>
+    <g id="fir" fill="#c3d1d0">
+      <path d="M0 0v-13m-17 6 10-20-6 1 10-18-6 2L0-67l9 25-6-2 10 18-6-1L17-7Q0-2-17-7Z"/>
+      <path d="m-7-27 7 3 7-4m-10-16 3 2 4-2"/>
+    </g>
+  </defs>
+  <ellipse cx="260" cy="94" rx="254" ry="92" fill="url(#sky)" stroke="none"/>
+  <path d="M199 151V91l8-19 9 22v13h88V89l10-21 9 23v60Z" fill="#a59da3"/>
+  <path d="M237 150V70h46v80" fill="#dac8b8"/>
+  <path fill="#eaf1fa" d="M230 68l30-48 30 48-9 2h-45Z"/>
+  <path d="M260 9v13m-6-8h12m-31 96h50m-49-35h48m-43 9v23m38-23v23"/>
+  <circle cx="260" cy="91" r="13" fill="#ffcb70"/>
+  <path d="M260 81v10h-8"/>
+  <path fill="#755660" d="M248 150v-19a12 12 0 0 1 24 0v19Z"/>
+  <use href="#gable" transform="translate(136 163) scale(.79)"/>
+  <use href="#gable" transform="translate(387 162) scale(-.74 .74)"/>
+  <use href="#gable" transform="translate(45 183) scale(1.21)"/>
+  <use href="#gable" transform="translate(477 186) scale(-1.27 1.27)"/>
+  <use href="#fir" transform="translate(142 186) scale(1.18)"/>
+  <use href="#fir" transform="translate(361 178)"/>
+  <path d="M128 65q132 124 264 0m-228 108 50-16 36-6m24 0 62 21m-131 21 46-34m29 4 35 29m-127-13-23 9m169-5 12 3"/>
+  <use href="#lamp" x="167" y="96"/><use href="#lamp" x="212" y="119"/>
+  <use href="#lamp" x="260" y="127"/><use href="#lamp" x="308" y="119"/><use href="#lamp" x="353" y="96"/>
+  <path fill="url(#flakes)" stroke="none" d="M35 24h451v160H35Z"/>
+</svg>

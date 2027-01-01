@@ -72,19 +72,43 @@ function makeLimb(hips, torso, side) {
   return { side, arm, forearm, hand, thigh, shin, boot };
 }
 
+function addWinterClothes(torso, cape, limbs) {
+  const wool = makeToonMaterial({ color: 0x181924, rim: 0.09, rimColor: 0xaebfe0 });
+  const fur = makeToonMaterial({ color: 0xfffaf1, rim: 0.13 });
+  const coat = new THREE.CylinderGeometry(0.78, 1, 1, 16);
+  part(torso, coat, wool, 'eris-winter-coat', 0, 0.12, 0, 0.235, 0.67, 0.175);
+  part(torso, band, fur, 'eris-coat-hem', 0, -0.2, 0, 0.24, 0.062, 0.18);
+  part(torso, band, leather, 'eris-coat-belt', 0, 0.075, 0, 0.222, 0.073, 0.172);
+  for (const y of [0.075, 0.18, 0.28]) part(torso, ball, brass, 'eris-button', 0, y, 0.17, 0.023, 0.023, 0.014);
+  part(torso, ball, fur, 'eris-winter-collar', 0, 0.47, 0, 0.32, 0.11, 0.225);
+  const mantle = new THREE.CylinderGeometry(0.63, 1, 1, 16);
+  part(cape, mantle, wool, 'eris-cloak', 0, -0.396, -0.08, 0.365, 0.81, 0.135);
+  part(cape, band, fur, 'eris-cloak-trim', 0, -0.79, -0.08, 0.37, 0.07, 0.14);
+  for (const { side, arm, forearm, hand, shin } of limbs) {
+    const label = side < 0 ? 'left' : 'right';
+    part(arm, ball, fur, `eris-${label}-capelet`, 0, -0.02, 0, 0.118, 0.095, 0.12);
+    part(forearm, band, fur, `eris-${label}-cuff`, 0, -0.16, 0, 0.096, 0.085, 0.097);
+    part(hand, ball, wool, `eris-${label}-mitten`, 0, -0.045, 0, 0.068, 0.087, 0.069);
+    part(shin, band, fur, `eris-${label}-boot-cuff`, 0, -0.055, 0, 0.101, 0.07, 0.105);
+  }
+}
+
 /** A compact programmatic Eris rider, rooted at the soles like the travel mage. */
-export function createEris() {
+export function createEris({ winter = false } = {}) {
   const group = pivot(null, 'eris-rider');
   const hips = pivot(group, 'eris-hips');
   const torso = pivot(hips, 'eris-torso');
   const head = makeHead(torso);
-  const cape = pivot(torso, 'eris-red-cloak', 0, 0.45, -0.13);
-  part(cape, cone, cloak, 'eris-cloak', 0, -0.22, 0, 0.3, 0.46, 0.17).rotation.x = Math.PI;
-  part(cape, band, cloakLight, 'eris-cloak-trim', 0, -0.43, 0, 0.27, 0.035, 0.18);
-  part(torso, band, brass, 'eris-cloak-fastener', 0, 0.37, 0.18, 0.05, 0.025, 0.05).rotation.x = Math.PI / 2;
+  const cape = pivot(torso, winter ? 'eris-winter-cloak' : 'eris-red-cloak', 0, 0.45, -0.13);
   const limbs = [-1, 1].map(side => makeLimb(hips, torso, side));
+  if (winter) addWinterClothes(torso, cape, limbs);
+  else {
+    part(cape, cone, cloak, 'eris-cloak', 0, -0.22, 0, 0.3, 0.46, 0.17).rotation.x = Math.PI;
+    part(cape, band, cloakLight, 'eris-cloak-trim', 0, -0.43, 0, 0.27, 0.035, 0.18);
+  }
+  part(torso, band, brass, 'eris-cloak-fastener', 0, 0.37, 0.18, 0.05, 0.025, 0.05).rotation.x = Math.PI / 2;
   let elapsed = 0;
-  let pose = 'ride-horse';
+  let pose = winter ? null : 'ride-horse';
 
   function update(dt, state = 'idle') {
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
@@ -93,9 +117,13 @@ export function createEris() {
     const moving = state === 'walk' || state === 'run';
     const stride = moving ? Math.sin(elapsed * (state === 'run' ? 8 : 5.8)) : 0;
     const bob = riding ? Math.sin(elapsed * (moving ? 8.5 : 2.1)) * (moving ? 0.025 : 0.009) : 0;
-    hips.position.y = 0.6 + bob;
+    hips.position.y = winter && !riding ? 0.72 : 0.6 + bob;
     torso.rotation.set(riding ? 0.13 : 0.04, stride * (moving ? 0.035 : 0.012), riding ? -0.035 : 0);
     head.rotation.set(riding ? -0.08 : 0, -torso.rotation.y * 0.7, 0.02);
+    if (winter) {
+      torso.position.y = Math.sin(elapsed * 2.1) * 0.008;
+      head.rotation.x = pose === 'talk' ? 0.075 * Math.sin(elapsed * 4.1) : 0;
+    }
     cape.rotation.x = riding ? 0.22 + Math.abs(stride) * 0.08 : 0.08;
     cape.rotation.z = Math.sin(elapsed * (moving ? 7 : 2.2)) * (moving ? 0.05 : 0.018);
     for (const limb of limbs) {

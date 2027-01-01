@@ -1,4 +1,5 @@
 import { WORLD_MAP_SIZE, WORLD_REGIONS, WORLD_STOPS } from '../data/worldStops.js';
+import { hasForestMemory } from '../data/forestMemory.js';
 import { getLang, messages, onLangChange, renderBilingual, t } from '../i18n/index.js';
 import { getJournalProgress, trackStation } from '../systems/journalProgress.js';
 import { load, onProgressChange, PROGRESS_STORAGE_KEY } from '../systems/save.js';
@@ -306,14 +307,19 @@ export function createMapOverlay(container, {
     renderSvgBilingual(svgLabels.get('sea'), messages.map.ringDragonSea);
   }
 
-  function renderCard(stop) {
+  function stationStatus(stop) {
+    if (hasForestMemory(stop, snapshot)) return messages.map.memoryLit;
+    return stop.isVisited(snapshot) ? messages.map.visitedPoint : messages.map.unvisitedPoint;
+  }
+
+  function renderCard(stop, trackedStop) {
     if (!stop) return;
     const visited = stop.isVisited(snapshot);
-    const tracked = snapshot.trackedStation === stop.id || snapshot.trackedStation === stop.legacyId;
+    const tracked = stop === trackedStop;
     cardStatus.closest('.map-info-card').classList.toggle('is-visited', visited);
     renderBilingual(cardRegion, WORLD_REGIONS[stop.region], '');
     renderBilingual(cardTitle, stop.name, '');
-    renderBilingual(cardStatus, visited ? messages.map.visitedPoint : messages.map.unvisitedPoint, '');
+    renderBilingual(cardStatus, stationStatus(stop), '');
     renderBilingual(cardDescription, stop.description, '');
     renderBilingual(travelButton, messages.map.travelHere, '');
     renderBilingual(trackButton, tracked ? messages.map.routeMarked : messages.map.trackRoute, '');
@@ -345,28 +351,38 @@ export function createMapOverlay(container, {
     snapshot = saved;
     const progress = getJournalProgress(snapshot);
     renderBilingual(count, bilingualCount(progress.visited.size));
+    // A cleared target is null, as is Buena's legacy ID.
+    const trackedStop = snapshot.trackedStation && WORLD_STOPS.find(stop =>
+      stop.id === snapshot.trackedStation || stop.legacyId === snapshot.trackedStation);
     for (const stop of WORLD_STOPS) {
       const pin = pins.get(stop.id);
       const visited = stop.isVisited(snapshot);
       const selected = stop.id === selectedId;
-      const tracked = snapshot.trackedStation === stop.id || snapshot.trackedStation === stop.legacyId;
       pin.classList.toggle('is-visited', visited);
+      pin.classList.toggle('is-lit', hasForestMemory(stop, snapshot));
       pin.classList.toggle('is-selected', selected);
-      pin.classList.toggle('is-tracked', tracked);
+      pin.classList.toggle('is-tracked', stop === trackedStop);
       pin.setAttribute('aria-pressed', String(selected));
-      pin.setAttribute('aria-label', `${t(stop.name)} · ${t(visited ? messages.map.visitedPoint : messages.map.unvisitedPoint)}`);
+      pin.setAttribute('aria-label', `${t(stop.name)} · ${t(stationStatus(stop))}`);
       pin.title = t(stop.name);
     }
-    const trackedStop = WORLD_STOPS.find(stop => stop.id === snapshot.trackedStation || stop.legacyId === snapshot.trackedStation);
     routeHighlight.setAttribute('d', getRoutePath(trackedStop));
     routeHighlight.classList.toggle('is-active', Boolean(trackedStop && trackedStop.id !== WORLD_STOPS[0]?.id));
-    renderCard(WORLD_STOPS.find(stop => stop.id === selectedId) ?? WORLD_STOPS[0]);
+    renderCard(WORLD_STOPS.find(stop => stop.id === selectedId) ?? WORLD_STOPS[0], trackedStop);
   }
 
   function selectStop(id) {
     if (!pins.has(id)) return;
+    if (id !== selectedId) hideNotice();
     selectedId = id;
     renderProgress(snapshot);
+  }
+
+  function hideNotice() {
+    clearTimeout(noticeTimer);
+    actionNotice.classList.remove('is-visible');
+    actionNotice.hidden = true;
+    activeNotice = null;
   }
 
   function showNotice(entry) {
@@ -377,11 +393,7 @@ export function createMapOverlay(container, {
     void actionNotice.offsetWidth;
     actionNotice.classList.add('is-visible');
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => {
-      actionNotice.classList.remove('is-visible');
-      actionNotice.hidden = true;
-      activeNotice = null;
-    }, 2400);
+    noticeTimer = setTimeout(hideNotice, 2400);
   }
 
   function getSelectedStop() {
@@ -464,6 +476,7 @@ export function createMapOverlay(container, {
   }
 
   function close() {
+    hideNotice();
     if (dialog.open) dialog.close();
   }
 

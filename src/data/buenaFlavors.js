@@ -1,3 +1,5 @@
+import { KELLY_SOUP } from './shariaFlavors.js';
+
 const flavor = (id, captionKey) => Object.freeze({ id: `flavor-${id}`, captionKey });
 
 // The inn serves the same village stew in eleven small variations across the journey.
@@ -15,5 +17,6 @@ export const BUENA_FLAVORS = Object.freeze([
   flavor('traveler-finish', 'stewTravelerFinish'),
 ]);
 
-export const FLAVOR_IDS = Object.freeze(BUENA_FLAVORS.map(({ id }) => id));
-export const FLAVOR_TOTAL = BUENA_FLAVORS.length;
+// The published collection spans stations; only the village menu rotates.
+export const FLAVOR_IDS = Object.freeze([...BUENA_FLAVORS.map(({ id }) => id), KELLY_SOUP.id]);
+export const FLAVOR_TOTAL = FLAVOR_IDS.length;

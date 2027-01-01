@@ -1,4 +1,5 @@
 import { WORLD_STOPS } from '../data/worldStops.js';
+import { KELLY_SOUP } from '../data/shariaFlavors.js';
 import { JOURNAL_TABLE_TARGET, clearTrackedTarget } from '../systems/journalProgress.js';
 import { load, onProgressChange } from '../systems/save.js';
 import { CITY_CENTER, CITY_LANDMARKS } from './cityMap.js';
@@ -30,6 +31,17 @@ function getVillageRoutePosition(stop) {
 
 function getTrackedTarget(snapshot, current) {
   if (!current) return null;
+
+  if (snapshot.trackedTarget === KELLY_SOUP.trackTarget) {
+    if (current.id !== KELLY_SOUP.stationId || !current.interactiveTable) return null;
+    return {
+      key: KELLY_SOUP.trackTarget,
+      name: messages.waypoints[KELLY_SOUP.trackTarget],
+      position: current.interactiveTable.position,
+      canClear: true,
+      clearDistance: current.interactiveTable.radius,
+    };
+  }
 
   if (snapshot.trackedTarget === JOURNAL_TABLE_TARGET) {
     if (current.id === 'north_cottage_interior' && current.interactiveTable?.position) {
@@ -174,7 +186,7 @@ export function createDirectionPrompt(container) {
       return;
     }
     const meters = distanceBetween(context.player.position, target.position);
-    if (target.canClear && meters <= CLEAR_DISTANCE) {
+    if (target.canClear && meters <= (target.clearDistance ?? CLEAR_DISTANCE)) {
       fadeAndClear();
       return;
     }

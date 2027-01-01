@@ -1,6 +1,9 @@
 import { JOURNAL_STATIONS } from './journalStations.js';
 import { FLAVOR_IDS } from './buenaFlavors.js';
+import { KELLY_SOUP } from './shariaFlavors.js';
+import { FOREST_MEMORY, hasForestMemory } from './forestMemory.js';
 import { OBSERVATION_IDS } from './buenaObservations.js';
+import { RUINS_OBSERVATIONS } from './ruinsObservations.js';
 
 const text = (zh, en) => Object.freeze({ zh, en });
 const steps = (...items) => Object.freeze(items.map(([zh, en]) => text(zh, en)));
@@ -139,7 +142,57 @@ export const JOURNAL_FLAVORS = Object.freeze([
       ['由旅人自己撒上最后一撮盐，记下这一碗。', 'Let the traveler add the final pinch of salt and record the bowl.'],
     ),
   ),
+  Object.freeze({
+    ...KELLY_SOUP,
+    kind: 'flavor',
+    region: 'central',
+    requiresTaste: true,
+    name: text('凯利香料浓汤', 'Kelly’s Spiced Soup'),
+    tastePlace: text('夏利亚西侧旅舍，红白檐篷下的窗边餐桌', 'By the window under the red and white awning at the west inn in Sharia'),
+    anecdote: text(
+      '凯利把香料另盛一碟。先尝一口南瓜的甜，再把辣椒粉撒在面包上，蘸着汤吃。街上的雪还没停，手心已经暖了。',
+      'Kelly serves the spices on the side. Taste the sweet squash first, then dust the bread with paprika and dip it in. My hands warmed up long before the snow stopped.',
+    ),
+    recipe: steps(
+      ['用黄油炒软洋葱，放入切块的南瓜。', 'Soften an onion in butter and add cubed squash.'],
+      ['加高汤和一颗八角，煮到南瓜酥软，捞出八角。', 'Add stock and one star anise. Simmer until tender, then remove the star anise.'],
+      ['把南瓜压成泥，拌入奶油，撒上烤面包丁和香草。', 'Mash the squash, stir in cream, and scatter croutons and herbs on top.'],
+      ['把红椒粉和姜黄盛在小碟里，配热面包一起端上桌。', 'Serve with warm bread and a little dish of paprika and turmeric.'],
+    ),
+  }),
 ]);
+
+export function getStationSummary(stop, snapshot) {
+  if (stop.id === 'sharia' && snapshot.discovered.includes('snow-letter-picked')) {
+    const delivered = snapshot.discovered.includes('snow-letter-delivered');
+    const note = delivered
+      ? text('雪地里的回信 · 雪铃邮筒的小铜旗升了起来。', 'Letter in the Snow · The little brass flag rose above the snowbell postbox.')
+      : text('雪地里的回信 · 去雪街北段西侧找雪铃邮筒。', 'Letter in the Snow · Find the snowbell postbox on the west side of northern Snow Street.');
+    stop = { ...stop, description: text(stop.description.zh + ' ' + note.zh, stop.description.en + ' ' + note.en) };
+  }
+  if (stop.id === 'wind_port' && stop.isVisited(snapshot)) {
+    const entries = [stop.description];
+    if (snapshot.discovered.includes('wind-port-beacons')) {
+      entries.push(text('夜航印记 · 三道灯标。回头望去，三对绿灯在水面上排成一条回家的路。', 'Night passage · Three gates. Behind me, three pairs of green lights traced the way home.'));
+    }
+    if (snapshot.discovered.includes('wind-port-fat-fish')) {
+      entries.push(text('旅途偶遇 · 大肥鱼。它提着小灯陪我走了一段。天快亮了，换我守夜吧。', 'Chance encounter · The Big Fat Fish. It kept me company with a little lantern. Dawn is near. My turn to keep watch.'));
+    }
+    return text(entries.map(entry => entry.zh).join(' '), entries.map(entry => entry.en).join(' '));
+  }
+  if (stop.id === 'magic_ruins' && stop.isVisited(snapshot)) {
+    const notes = RUINS_OBSERVATIONS.filter(item => snapshot.observed.includes(item.id));
+    const entries = [stop.description, ...notes.map(item => item.note)];
+    return text(entries.map(entry => entry.zh).join(' '), entries.map(entry => entry.en).join(' '));
+  }
+  if (stop.id !== KELLY_SOUP.stationId || !stop.isVisited(snapshot) || !snapshot.flavors.includes(KELLY_SOUP.id)) {
+    return stop.description;
+  }
+  return text(
+    `${stop.description.zh} 我在旅舍窗边喝完了凯利香料浓汤。推开空碗，才发现玻璃上的雾气已经把钟楼藏了起来。`,
+    `${stop.description.en} By the time I finished Kelly’s Spiced Soup at the inn window, the glass had steamed up and the clock tower had vanished.`,
+  );
+}
 
 const observation = (id, name, location, note) => Object.freeze({
   kind: 'observation',
@@ -181,7 +234,27 @@ export const JOURNAL_OBSERVATIONS = Object.freeze([
     text('东侧山坡草地', 'The east hillside grass'),
     text('野兔跳起时露出耳尖后的浅色绒毛，落地后先听风车声，再决定往哪一丛草里钻。', 'The hare shows pale fur behind its ears as it hops, then listens to the windmill before choosing its next patch of grass.'),
   ),
+  ...RUINS_OBSERVATIONS,
 ]);
+
+const shariaNotes = {
+  rudeus: text(
+    '我在雪地上画了个小小的魔法阵。还没走到钟楼，回头一看，只剩两道车辙了。',
+    'I drew a tiny magic circle in the snow. Before I reached the clock tower, I looked back. Only the two cart tracks remained.',
+  ),
+  sylphiette: text(
+    '旅舍窗台上积了厚厚一层雪。我用手指往里拨了拨，指尖碰到的玻璃竟是暖的。',
+    'Snow lay thick on the inn windowsill. I brushed a little aside and felt the warmth of the glass against my fingertips.',
+  ),
+  roxy: text(
+    '书店檐下那盏灯没有灯芯。我站在雪里看了好一会儿，才在灯座上找到一圈细小的刻纹。',
+    'The lantern outside the bookshop has no wick. It took me quite a while in the snow to spot the fine ring of runes around its base.',
+  ),
+  eris: text(
+    '从旅舍跑到钟楼，只要穿过两排挂灯。回来的时候我放慢了脚步。雪落在灯底下，像金子一样。',
+    'It’s only two strings of lanterns from the inn to the clock tower. I ran there. On the way back I slowed down. Under the lamps, the snow looked like gold.',
+  ),
+};
 
 const fallbackNote = {
   rudeus: stop => text(
@@ -232,8 +305,7 @@ export const JOURNAL_CHARACTERS = Object.freeze([
     text('希露菲叶特的视角', 'Sylphiette’s View'),
     text('希露菲叶特', 'Sylphiette'),
     '#477d78',
-    // The opening scene records Buena Village before the journal can open.
-    (stop, snapshot) => stop.isVisited(snapshot),
+    (stop, snapshot) => stop.id === FOREST_MEMORY.stationId ? hasForestMemory(stop, snapshot) : stop.isVisited(snapshot),
     text('村道上的风把面包香送得很远，大家互相打招呼的声音让这里像一处温暖的家。', 'The lane wind carries the smell of bread, and neighbors greeting one another makes this place feel like home.'),
   ),
   character(
@@ -259,6 +331,8 @@ export function isCharacterUnlocked(characterEntry, stop, snapshot) {
 }
 
 export function getCharacterNote(characterEntry, stop) {
+  if (stop.id === FOREST_MEMORY.stationId && characterEntry?.id === 'sylphiette') return FOREST_MEMORY.perspective;
+  if (stop.id === 'sharia') return shariaNotes[characterEntry?.id];
   return characterEntry?.note && stop.id === 'buena_village'
     ? characterEntry.note
     : characterEntry?.fallback?.(stop);

@@ -1,6 +1,7 @@
 import { JOURNAL_STATIONS } from '../data/journalStations.js';
 import { JOURNAL_FLAVORS, JOURNAL_OBSERVATIONS } from '../data/journalDetails.js';
 import { messages, onLangChange, renderBilingual, t } from '../i18n/index.js';
+import { isEditing } from '../systems/input.js';
 import { getJournalProgress } from '../systems/journalProgress.js';
 import { load, onProgressChange, PROGRESS_STORAGE_KEY } from '../systems/save.js';
 import { createJournalEntry } from './journalEntry.js';
@@ -43,7 +44,7 @@ function makePaperGrain() {
   return `url(${canvas.toDataURL()})`;
 }
 
-export function createJournalOverlay(container) {
+export function createJournalOverlay(container, { onOpenChange, onPageTurn } = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'journal-overlay';
   dialog.setAttribute('aria-labelledby', 'journal-title');
@@ -217,6 +218,7 @@ export function createJournalOverlay(container) {
     page += direction;
     selected = 0;
     renderPage();
+    onPageTurn?.(direction);
     if (list.contains(document.activeElement)) rows[0].button.focus({ preventScroll: true });
     turn?.cancel();
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -238,7 +240,8 @@ export function createJournalOverlay(container) {
 
   function onPageKey(event) {
     if (!dialog.open || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target?.isContentEditable || event.target?.matches?.('input, textarea, select, [role="textbox"]')) return;
+    if (container.classList.contains('is-clean-view')) return;
+    if (isEditing(event.target)) return;
     const backward = event.code === 'ArrowLeft' || event.code === 'PageUp';
     const forward = event.code === 'ArrowRight' || event.code === 'PageDown';
     if (!backward && !forward && event.code !== 'ArrowUp' && event.code !== 'ArrowDown') return;
@@ -250,12 +253,18 @@ export function createJournalOverlay(container) {
     rows[selected].button.focus();
   }
 
-  function open() {
-    if (dialog.open) return;
+  function showBook() {
     if (!book.style.getPropertyValue('--paper-grain')) book.style.setProperty('--paper-grain', makePaperGrain());
     renderLabels();
     renderProgress(load());
-    dialog.show();
+    if (!dialog.open) {
+      dialog.show();
+      onOpenChange?.(true);
+    }
+  }
+
+  function open() {
+    if (!dialog.open) showBook();
   }
 
   function openStation(stationId) {
@@ -264,17 +273,16 @@ export function createJournalOverlay(container) {
     category = 'footprints';
     page = Math.floor(index / pageSize);
     selected = index % pageSize;
-    if (!book.style.getPropertyValue('--paper-grain')) book.style.setProperty('--paper-grain', makePaperGrain());
-    renderLabels();
-    renderProgress(load());
-    if (!dialog.open) dialog.show();
+    showBook();
     rows[selected]?.button.focus({ preventScroll: true });
     return true;
   }
 
   function close() {
+    if (!dialog.open) return;
     turn?.cancel();
     dialog.close();
+    onOpenChange?.(false);
   }
 
   previous.addEventListener('click', () => turnPage(-1), { signal });

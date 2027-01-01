@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HINT_LAYER } from '../../systems/cleanView.js';
 import { makeToonMaterial, RIM_STRENGTH } from '../../systems/toon.js';
 import {
   ARENA_ANGLE, ARENA_DISTANCE, FLOOR_Y, GATE_HALF_WIDTH, SAND_X, SAND_Z, avenueDistance,
@@ -34,15 +35,15 @@ function surface(parent, name, material) {
     for (let j = 0; j < 4; j++) colors.push(tint.r, tint.g, tint.b);
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
-  function finish() {
+  function buildGeometry() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    return mesh(parent, name, geometry, material);
+    return geometry;
   }
-  return { quad, finish };
+  return { quad, buildGeometry, finish: () => mesh(parent, name, buildGeometry(), material) };
 }
 
 function instances(parent, name, material, geometry = new THREE.BoxGeometry()) {
@@ -342,14 +343,21 @@ function createEntrance(parent, stone, masonry, fabric) {
     }
   }
   approach.finish().castShadow = false;
-  const seal = surface(gate, 'ars-arena-viewing-medallion', fabric);
-  const point = (i, r) => [Math.sin(i * PI / 8) * r, 0.205, -SAND_Z - 2.3 + Math.cos(i * PI / 8) * r];
-  for (let i = 0; i < 16; i++) {
-    seal.quad(point(i, 1.49), point(i + 1, 1.49), point(i + 1, 1.42), point(i, 1.42), GOLD);
-    if (i % 2 === 0) seal.quad(point(i, 0), point(i - 1, 0.48), point(i, 1.21), point(i + 1, 0.48), GOLD);
-  }
-  seal.finish().castShadow = false;
   return gate;
+}
+
+function createViewingMark(parent, fabric) {
+  const seal = surface(parent, 'ars-arena-viewing-medallion', fabric);
+  const point = (i, r) => [Math.sin(i * PI / 8) * r, FLOOR_Y + 0.02, Math.cos(i * PI / 8) * r];
+  for (let i = 0; i < 16; i++) {
+    seal.quad(point(i, 1.66), point(i + 1, 1.66), point(i + 1, 1.55), point(i, 1.55), RED);
+    seal.quad(point(i, 1.49), point(i + 1, 1.49), point(i + 1, 1.42), point(i, 1.42), GOLD);
+    if (i % 2 === 0) seal.quad(point(i, 0), point(i - 1, 0.48), point(i, 1.21), point(i + 1, 0.48), RED);
+  }
+  const mark = seal.finish();
+  mark.castShadow = false;
+  mark.layers.set(HINT_LAYER);
+  return mark;
 }
 
 function createRoyalBox(parent, masonry, fabric) {
@@ -399,7 +407,7 @@ function createRoyalBox(parent, masonry, fabric) {
 }
 
 function createFlags(parent, masonry, fabric) {
-  const flags = [];
+  const origins = [];
   const poles = instances(parent, 'ars-arena-flagpoles', masonry);
   const cloth = surface(parent, 'ars-arena-pennant', fabric);
   for (let i = 0; i < 12; i++) {
@@ -408,15 +416,10 @@ function createFlags(parent, masonry, fabric) {
     const a = i / 12, b = (i + 1) / 12;
     cloth.quad(edge(a, 0), edge(b, 0), edge(b, 1), edge(a, 1), i === 1 || i === 9 ? GOLD : RED);
   }
-  const first = cloth.finish();
   function addFlag(x, y, z) {
     poles.place(WOOD, x, y + 1.85, z, 0.13, 4.3, 0.13);
     poles.place(GOLD, x, y + 4.06, z, 0.22, 0.31, 0.22);
-    const flag = flags.length ? first.clone() : first;
-    flag.name = `ars-arena-flag-${flags.length}`;
-    flag.position.set(x, y + 3.84, z);
-    parent.add(flag);
-    flags.push(flag);
+    origins.push(new THREE.Vector3(x, y + 3.84, z));
   }
   for (let i = 2; i < BAYS; i += 3) addFlag(...oval(i, GALLERY, 14));
   for (const side of [-1, 1]) {
@@ -425,11 +428,26 @@ function createFlags(parent, masonry, fabric) {
   }
   addFlag(0, 14.74, 21.31);
   poles.finish();
+  const flags = new THREE.InstancedMesh(cloth.buildGeometry(), fabric, origins.length);
+  flags.name = 'ars-arena-pennants';
+  flags.castShadow = flags.receiveShadow = true;
+  flags.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const matrix = new THREE.Matrix4();
+  const rotation = new THREE.Euler();
+  origins.forEach((origin, i) => flags.setMatrixAt(i, matrix.setPosition(origin)));
+  // Include every orientation of the cloth, even before the first animation tick.
+  flags.geometry.computeBoundingSphere();
+  const clothBounds = flags.geometry.boundingSphere;
+  flags.boundingSphere = new THREE.Sphere().setFromPoints(origins);
+  flags.boundingSphere.radius += clothBounds.center.length() + clothBounds.radius;
+  parent.add(flags);
   return elapsed => {
-    for (let i = 0; i < flags.length; i++) {
-      flags[i].rotation.y = 0.38 + 0.23 * Math.sin(elapsed * 2.35 + i);
-      flags[i].rotation.z = Math.sin(elapsed * 3.7 + i * 1.4) * 0.075;
+    for (let i = 0; i < origins.length; i++) {
+      rotation.y = 0.38 + 0.23 * Math.sin(elapsed * 2.35 + i);
+      rotation.z = Math.sin(elapsed * 3.7 + i * 1.4) * 0.075;
+      flags.setMatrixAt(i, matrix.makeRotationFromEuler(rotation).setPosition(origins[i]));
     }
+    flags.instanceMatrix.needsUpdate = true;
   };
 }
 
@@ -442,6 +460,7 @@ export function createGrandArena(camera) {
   const masonry = makeToonMaterial({ rim: RIM_STRENGTH.landmark });
   const fabric = makeToonMaterial({ vertexColors: true, side: THREE.DoubleSide });
   createSand(group);
+  const viewingMark = createViewingMark(group, fabric);
   createStands(group, stone, masonry);
   createArcades(group, stone, masonry);
   createAwnings(group, fabric, masonry);
@@ -462,11 +481,12 @@ export function createGrandArena(camera) {
     camera.updateProjectionMatrix();
   }
   let clearance = Infinity;
-  function adjustCamera(dt, player) {
+  function adjustCamera(dt, player, cinematic = 0) {
     const depth = avenueDistance(player);
     const wide = THREE.MathUtils.smoothstep(depth, 10, 34);
     setZoom(normalZoom * (1 - 0.22 * wide));
-    if (wide > 0) camera.rotateX(wide * 0.115);
+    // Only tilt the regular follow view up towards the stands.
+    if (wide > 0) camera.rotateX(wide * 0.115 * (1 - cinematic));
     if (depth < 26) {
       clearance = Infinity;
       return true;
@@ -477,11 +497,17 @@ export function createGrandArena(camera) {
     ray.ray.direction.normalize();
     ray.far = length + 0.35;
     hits.length = 0;
-    ray.intersectObjects(blockers, true, hits);
+    // From the middle of the sand even a fully extended boom cannot reach
+    // the stands. Avoid triangle tests until the player approaches the rim.
+    const lateral = player.x * Math.cos(ARENA_ANGLE) - player.z * Math.sin(ARENA_ANGLE);
+    if (Math.hypot(lateral, depth - ARENA_DISTANCE) + ray.far > SAND_Z - 1) {
+      ray.intersectObjects(blockers, true, hits);
+    }
     const limit = hits.length ? Math.max(0.15, hits[0].distance - 0.35) : length;
     clearance = Math.min(limit, clearance + dt * 9);
     if (clearance < length) ray.ray.at(clearance, camera.position);
+    else clearance = Infinity; // Limit recovery from an obstruction, not a free camera lift.
     return clearance > 2.1;
   }
-  return { group, update: updateFlags, adjustCamera, dispose: () => setZoom(normalZoom) };
+  return { group, viewingMark, update: updateFlags, adjustCamera, dispose: () => setZoom(normalZoom) };
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { addJar } from './furniture.js';
 import { box, cylinder, group, mesh, oval, panel } from './parts.js';
 import { paint } from './textures.js';
@@ -97,6 +98,7 @@ function addFireplace(hearth, m, height) {
   }
   addJar(hearth, m, -0.93, 2.04, 0.69, 0.4, m.glaze);
   addJar(hearth, m, 0.95, 2.04, 0.62, 0.5);
+  batchStaticParts(hearth);
   return addFire(hearth, m, 0.26, 1);
 }
 
@@ -118,6 +120,7 @@ function addStove(stove, m) {
   cylinder(pot, m.terracotta, 0, 0.229, 0, 0.345, 0.012);
   mesh(pot, new THREE.TorusGeometry(0.404, 0.024, 6, 20, Math.PI), m.iron, 0, 0.09, 0);
   cylinder(pot, m.iron, 0, 0.66, 0, 0.021, 0.36);
+  batchStaticParts(stove);
   return addFire(stove, m, 0.718, 0.57);
 }
 

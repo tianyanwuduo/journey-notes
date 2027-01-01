@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { box, contactShadow, cylinder, group, mesh, oval, panel } from './parts.js';
 
 const jarShape = new THREE.LatheGeometry([
@@ -43,6 +44,7 @@ export function addShelves(parent, m) {
   }
   addFlowers(shelf, m, -0.62, 2.06, 0.28);
   addJar(shelf, m, 0.6, 2.06, 0.27, 0.52);
+  batchStaticParts(shelf);
   return shelf;
 }
 
@@ -56,6 +58,7 @@ export function addRug(parent, m, x, z, width, depth) {
       fringe.castShadow = false;
     }
   }
+  batchStaticParts(rug);
 }
 
 function plankTable(parent, m, name, x, z, width, height, depth, planks) {
@@ -81,7 +84,8 @@ export function addDiningSet(parent, m, x, z, small) {
     small ? 1.38 : 2.42, height, small ? 0.78 : 1.08, 4);
   if (!small) {
     for (const side of [-1, 1]) {
-      plankTable(parent, m, 'bench', x, z + side * 0.9, 2.14, 0.45, 0.38, 2);
+      const bench = plankTable(parent, m, 'bench', x, z + side * 0.9, 2.14, 0.45, 0.38, 2);
+      batchStaticParts(bench);
     }
     addFlowers(table, m, 0.76, height, -0.19);
     cylinder(table, m.linen, -0.6, height + 0.028, 0.04, 0.3, 0.056);
@@ -96,6 +100,7 @@ export function addDiningSet(parent, m, x, z, small) {
     cylinder(table, m.dark, a + 0.13, height + 0.25, b + 0.04, 0.011, 0.05);
   }
   if (small) addJar(table, m, -0.42, height, -0.1, 0.31);
+  batchStaticParts(table);
   contactShadow(parent, m, x, z, small ? 2 : 3.45, small ? 1.26 : 3.1);
   return table;
 }
@@ -145,6 +150,7 @@ export function addStewTable(parent, m, x, z) {
   rim.position.y = 0.34;
   rim.rotation.x = Math.PI / 2;
   drink.add(rim);
+  batchStaticParts(tray);
 
   const steam = [];
   for (let index = 0; index < 4; index++) {
@@ -183,6 +189,7 @@ export function addBar(parent, m, x, z, width = 0.7, depth = 3.6) {
       i % 2 ? m.glaze : m.terracotta);
   }
   contactShadow(parent, m, x, z, width + 0.35, depth + 0.25);
+  batchStaticParts(bar);
   return bar;
 }
 

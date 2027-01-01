@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { VILLAGE_LAYOUT } from '../../data/village.js';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { RIM_STRENGTH, makeToonMaterial } from '../../systems/toon.js';
 import { getTerrainHeight } from './terrain.js';
+import { addInnAnimals } from './inn.js';
 
 const { cottages } = VILLAGE_LAYOUT;
+const cube = new THREE.BoxGeometry();
 
 const SIDES = Object.freeze({
   front: { rotation: 0 },
@@ -175,8 +178,14 @@ function facadePosition(spec, side, u, y, offset) {
   }
 }
 
-function addFacadeMesh(group, spec, side, u, y, geometry, material, offset, name) {
-  const mesh = addMesh(group, geometry, material, name);
+function addBox(group, size, material, name) {
+  const mesh = addMesh(group, cube, material, name);
+  mesh.scale.set(...size);
+  return mesh;
+}
+
+function addFacadeBox(group, spec, side, u, y, size, material, offset, name) {
+  const mesh = addBox(group, size, material, name);
   mesh.position.copy(facadePosition(spec, side, u, y, offset));
   mesh.rotation.y = SIDES[side].rotation;
   return mesh;
@@ -184,9 +193,9 @@ function addFacadeMesh(group, spec, side, u, y, geometry, material, offset, name
 
 function addFoundation(group, spec, materials) {
   const { width, depth } = spec.size;
-  addMesh(
+  addBox(
     group,
-    new THREE.BoxGeometry(width + 0.18, 0.62, depth + 0.18),
+    [width + 0.18, 0.62, depth + 0.18],
     materials.stone,
     `${spec.id}-stone-foundation`,
   ).position.y = 0.31;
@@ -201,22 +210,22 @@ function addWallBeams(group, spec, materials) {
 
   for (const z of [-facadeZ, facadeZ]) {
     for (const y of horizontalYs) {
-      const horizontal = addMesh(group, new THREE.BoxGeometry(width + 0.3, beam, beam), materials.wood, `${spec.id}-front-back-beam`);
+      const horizontal = addBox(group, [width + 0.3, beam, beam], materials.wood, `${spec.id}-front-back-beam`);
       horizontal.position.set(0, y, z);
     }
     for (const x of [-width * 0.5, 0, width * 0.5]) {
-      const vertical = addMesh(group, new THREE.BoxGeometry(beam, height + 0.12, beam), materials.darkWood, `${spec.id}-facade-post`);
+      const vertical = addBox(group, [beam, height + 0.12, beam], materials.darkWood, `${spec.id}-facade-post`);
       vertical.position.set(x, height / 2, z);
     }
   }
 
   for (const x of [-facadeX, facadeX]) {
     for (const y of horizontalYs) {
-      const horizontal = addMesh(group, new THREE.BoxGeometry(beam, beam, depth + 0.3), materials.wood, `${spec.id}-side-beam`);
+      const horizontal = addBox(group, [beam, beam, depth + 0.3], materials.wood, `${spec.id}-side-beam`);
       horizontal.position.set(x, y, 0);
     }
     for (const z of [-depth * 0.5, 0, depth * 0.5]) {
-      const vertical = addMesh(group, new THREE.BoxGeometry(beam, height + 0.12, beam), materials.darkWood, `${spec.id}-side-post`);
+      const vertical = addBox(group, [beam, height + 0.12, beam], materials.darkWood, `${spec.id}-side-post`);
       vertical.position.set(x, height / 2, z);
     }
   }
@@ -227,7 +236,7 @@ function addWallBeams(group, spec, materials) {
     const dx = endX - startX;
     const dy = endY - startY;
     const length = Math.hypot(dx, dy);
-    const brace = addMesh(group, new THREE.BoxGeometry(beam * 1.08, length, beam), materials.darkWood, `${spec.id}-diagonal-brace`);
+    const brace = addBox(group, [beam * 1.08, length, beam], materials.darkWood, `${spec.id}-diagonal-brace`);
     brace.position.set((startX + endX) / 2, (startY + endY) / 2, z);
     brace.rotation.z = Math.atan2(-dx, dy);
   };
@@ -242,7 +251,7 @@ function addWallBeams(group, spec, materials) {
     const dz = endZ - startZ;
     const dy = endY - startY;
     const length = Math.hypot(dz, dy);
-    const brace = addMesh(group, new THREE.BoxGeometry(beam * 1.08, length, beam), materials.darkWood, `${spec.id}-side-diagonal-brace`);
+    const brace = addBox(group, [beam * 1.08, length, beam], materials.darkWood, `${spec.id}-side-diagonal-brace`);
     brace.position.set(x, (startY + endY) / 2, (startZ + endZ) / 2);
     brace.rotation.x = Math.atan2(dz, dy);
   };
@@ -261,10 +270,10 @@ function addRoof(group, spec, materials) {
   const pitch = Math.atan2(roofRise, run);
   const roofDepth = depth + overhang * 2;
 
-  const left = addMesh(group, new THREE.BoxGeometry(slopeLength, 0.24, roofDepth), materials.roof, `${spec.id}-left-roof`);
+  const left = addBox(group, [slopeLength, 0.24, roofDepth], materials.roof, `${spec.id}-left-roof`);
   left.position.set(-run / 2, height + roofRise / 2, 0);
   left.rotation.z = pitch;
-  const right = addMesh(group, new THREE.BoxGeometry(slopeLength, 0.24, roofDepth), materials.roof, `${spec.id}-right-roof`);
+  const right = addBox(group, [slopeLength, 0.24, roofDepth], materials.roof, `${spec.id}-right-roof`);
   right.position.set(run / 2, height + roofRise / 2, 0);
   right.rotation.z = -pitch;
 
@@ -278,9 +287,9 @@ function addChimney(group, spec, materials, roof) {
   const { width, height } = spec.size;
   const x = width * 0.22;
   const roofHeight = height + roof.roofRise * Math.max(0.15, 1 - Math.abs(x) / roof.run);
-  const chimney = addMesh(group, new THREE.BoxGeometry(0.5, 1.35, 0.5), materials.stone, `${spec.id}-chimney`);
+  const chimney = addBox(group, [0.5, 1.35, 0.5], materials.stone, `${spec.id}-chimney`);
   chimney.position.set(x, roofHeight + 0.48, -0.08);
-  const cap = addMesh(group, new THREE.BoxGeometry(0.65, 0.12, 0.65), materials.darkWood, `${spec.id}-chimney-cap`);
+  const cap = addBox(group, [0.65, 0.12, 0.65], materials.darkWood, `${spec.id}-chimney-cap`);
   cap.position.set(x, roofHeight + 1.17, -0.08);
 }
 
@@ -288,22 +297,22 @@ function addDoor(group, spec, materials) {
   const { side, u } = spec.door;
   const doorWidth = 0.95;
   const doorHeight = 1.92;
-  const door = addFacadeMesh(
+  const door = addFacadeBox(
     group,
     spec,
     side,
     u,
     doorHeight / 2,
-    new THREE.BoxGeometry(doorWidth, doorHeight, 0.14),
+    [doorWidth, doorHeight, 0.14],
     materials.darkWood,
     0.11,
     `${spec.id}-door`,
   );
   door.userData.doorId = `${spec.id}-door`;
 
-  addFacadeMesh(group, spec, side, u, doorHeight + 0.1, new THREE.BoxGeometry(doorWidth + 0.22, 0.2, 0.18), materials.wood, 0.13, `${spec.id}-door-lintel`);
+  addFacadeBox(group, spec, side, u, doorHeight + 0.1, [doorWidth + 0.22, 0.2, 0.18], materials.wood, 0.13, `${spec.id}-door-lintel`);
   for (const offset of [-doorWidth / 2 - 0.06, doorWidth / 2 + 0.06]) {
-    addFacadeMesh(group, spec, side, u + offset, doorHeight / 2, new THREE.BoxGeometry(0.16, doorHeight + 0.18, 0.18), materials.wood, 0.13, `${spec.id}-door-frame`);
+    addFacadeBox(group, spec, side, u + offset, doorHeight / 2, [0.16, doorHeight + 0.18, 0.18], materials.wood, 0.13, `${spec.id}-door-frame`);
   }
 }
 
@@ -311,13 +320,13 @@ function addWindow(group, spec, window, materials, index) {
   const width = 0.98;
   const height = 0.78;
   const y = window.y;
-  const pane = addFacadeMesh(
+  const pane = addFacadeBox(
     group,
     spec,
     window.side,
     window.u,
     y,
-    new THREE.BoxGeometry(width, height, 0.08),
+    [width, height, 0.08],
     spec.role === 'inn' ? materials.innWindowPane : materials.windowPane,
     0.095,
     `${spec.id}-window-${index}-glow`,
@@ -333,13 +342,13 @@ function addWindow(group, spec, window, materials, index) {
 
   const frameDepth = 0.16;
   for (const dy of [-height / 2 - 0.06, height / 2 + 0.06]) {
-    addFacadeMesh(group, spec, window.side, window.u, y + dy, new THREE.BoxGeometry(width + 0.2, 0.1, frameDepth), materials.windowFrame, 0.13, `${spec.id}-window-${index}-horizontal-frame`);
+    addFacadeBox(group, spec, window.side, window.u, y + dy, [width + 0.2, 0.1, frameDepth], materials.windowFrame, 0.13, `${spec.id}-window-${index}-horizontal-frame`);
   }
   for (const du of [-width / 2 - 0.06, width / 2 + 0.06]) {
-    addFacadeMesh(group, spec, window.side, window.u + du, y, new THREE.BoxGeometry(0.1, height + 0.2, frameDepth), materials.windowFrame, 0.13, `${spec.id}-window-${index}-vertical-frame`);
+    addFacadeBox(group, spec, window.side, window.u + du, y, [0.1, height + 0.2, frameDepth], materials.windowFrame, 0.13, `${spec.id}-window-${index}-vertical-frame`);
   }
-  addFacadeMesh(group, spec, window.side, window.u, y, new THREE.BoxGeometry(0.075, height + 0.04, frameDepth), materials.windowFrame, 0.145, `${spec.id}-window-${index}-mullion`);
-  addFacadeMesh(group, spec, window.side, window.u, y, new THREE.BoxGeometry(width + 0.04, 0.075, frameDepth), materials.windowFrame, 0.145, `${spec.id}-window-${index}-crossbar`);
+  addFacadeBox(group, spec, window.side, window.u, y, [0.075, height + 0.04, frameDepth], materials.windowFrame, 0.145, `${spec.id}-window-${index}-mullion`);
+  addFacadeBox(group, spec, window.side, window.u, y, [width + 0.04, 0.075, frameDepth], materials.windowFrame, 0.145, `${spec.id}-window-${index}-crossbar`);
 }
 
 function outwardVector(side) {
@@ -354,7 +363,7 @@ function tangentVector(side) {
 }
 
 function addOrientedBox(parent, material, center, dimensions, name) {
-  const mesh = addMesh(parent, new THREE.BoxGeometry(...dimensions), material, name);
+  const mesh = addBox(parent, dimensions, material, name);
   mesh.position.set(center.x, center.y, center.z);
   return mesh;
 }
@@ -468,21 +477,34 @@ function addInnDetails(group, spec, materials, roof) {
   };
 }
 
-function createCottage(spec, materials) {
+function createCottage(spec, materials, house) {
   const group = new THREE.Group();
   const { width, height, depth } = spec.size;
   group.name = spec.id;
   group.position.set(spec.position.x, spec.position.y + getTerrainHeight(spec.position.x, spec.position.z), spec.position.z);
   group.rotation.y = spec.yaw;
+  if (spec.role === 'inn' && house) {
+    const exterior = house.scene;
+    exterior.name = 'wayside-inn';
+    exterior.rotation.y = SIDES[spec.door.side].rotation;
+    exterior.scale.set(depth / 6, 1, width / 4);
+    exterior.getObjectByName('Door').userData.doorId = spec.id + '-door';
+    group.add(exterior);
+    const roof = { roofRise: 2.08, run: width / 2 };
+    addChimney(group, spec, materials, roof);
+    return { group, update: addInnDetails(group, spec, materials, roof) };
+  }
 
-  addMesh(group, new THREE.BoxGeometry(width, height, depth), materials.plaster, `${spec.id}-plaster-walls`).position.y = height / 2;
+  addBox(group, [width, height, depth], materials.plaster, `${spec.id}-plaster-walls`).position.y = height / 2;
   addFoundation(group, spec, materials);
   addWallBeams(group, spec, materials);
   const roof = addRoof(group, spec, materials);
   addChimney(group, spec, materials, roof);
   addDoor(group, spec, materials);
   spec.windows.forEach((window, index) => addWindow(group, spec, window, materials, index));
-  return { group, update: spec.role === 'inn' ? addInnDetails(group, spec, materials, roof) : null };
+  const update = spec.role === 'inn' ? addInnDetails(group, spec, materials, roof) : null;
+  batchStaticParts(group, part => !part.userData.doorId);
+  return { group, update };
 }
 
 function worldDoorRecord(spec) {
@@ -504,16 +526,23 @@ function worldDoorRecord(spec) {
 // Stable world-space records for interaction points and future interior transitions.
 export const doors = Object.freeze(cottages.map(worldDoorRecord));
 
-export function createBuenaBuildings() {
+export function createBuenaBuildings(models) {
   const group = new THREE.Group();
   group.name = 'buena-village-buildings';
   const materials = createMaterials();
-  const updates = [];
+  const updates = [addInnAnimals(group, models)];
   for (const spec of cottages) {
-    const cottage = createCottage(spec, materials);
+    const cottage = createCottage(spec, materials, models.house);
     group.add(cottage.group);
     if (cottage.update) updates.push(cottage.update);
   }
   group.userData.update = (dt) => updates.forEach(update => update(dt));
+  const windowLights = [];
+  group.traverse(node => { if (node.isPointLight) windowLights.push(node); });
+  group.userData.setDusk = dusk => {
+    materials.windowPane.emissiveIntensity = 1.35 + 1.05 * dusk;
+    materials.innWindowPane.emissiveIntensity = 2.1 + 1.35 * dusk;
+    for (const light of windowLights) light.intensity = 0.82 + 1.8 * dusk;
+  };
   return group;
 }

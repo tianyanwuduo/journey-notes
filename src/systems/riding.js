@@ -51,6 +51,7 @@ export function createRidingController({
   cameraRig,
   radius = VILLAGE_RADIUS,
   terrainHeight = getTerrainHeight,
+  resolveCollision,
 } = {}) {
   if (!playerController || !horse) throw new TypeError('Riding needs a player controller and horse');
 
@@ -230,7 +231,7 @@ export function createRidingController({
     playerController.setLocked(true);
     syncPlayer(0, 'idle');
     if (companionEnabled) placeCompanionBesideHorse();
-    cameraRig?.setFollowProfile?.({ distance: 8.5, cameraHeight: 3.6 });
+    cameraRig?.setFollowProfile?.({ distance: 8.5, cameraHeight: 3.6, shotEyeHeight: 2.35 });
     return true;
   }
 
@@ -296,6 +297,7 @@ export function createRidingController({
     horse.group.position.x = nextPosition.x;
     horse.group.position.z = nextPosition.z;
     constrainHorse();
+    resolveCollision?.(horse.group.position);
     horse.group.position.y = terrainHeight(horse.group.position.x, horse.group.position.z);
 
     const mode = Math.abs(speed) > TROTTING_SPEED ? 'run' : 'walk';

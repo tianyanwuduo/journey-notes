@@ -1,3 +1,5 @@
+import { isEditing } from '../systems/input.js';
+
 const overlays = new Map();
 const shortcuts = new Map([['Tab', 'settings'], ['KeyM', 'map'], ['KeyJ', 'journal']]);
 
@@ -35,15 +37,17 @@ export function toggleOverlay(id) {
   else overlay.open();
 }
 
-export function bindOverlayKeys() {
+export function bindOverlayKeys(isBlocked = () => false, beforeToggle) {
   function onKeyDown(event) {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.target?.isContentEditable || event.target?.matches?.('input, textarea, select, [role="textbox"]')) return;
+    if (isEditing(event.target)) return;
+    if (isBlocked()) return;
     const id = shortcuts.get(event.code);
     const escape = event.code === 'Escape';
     if (escape ? !isOverlayOpen() : !overlays.has(id)) return;
     event.preventDefault();
     if (event.repeat) return;
+    beforeToggle?.();
     if (escape) closeAll('escape');
     else toggleOverlay(id);
   }

@@ -470,6 +470,19 @@
   background-image: url('./journalVillage.svg');
 }
 
+.journal-entry.is-visited[data-stop-id='sharia'] .journal-landscape {
+  background-image: url('./journalSharia.svg');
+}
+
+.journal-entry.has-memory[data-stop-id='ancient_forest_clearing'] .journal-landscape {
+  background-image: url('./journalForest.svg');
+}
+
+.journal-entry .journal-memory {
+  border-left: 3px solid #b98b3f;
+  background: linear-gradient(90deg, #dfb45830, transparent);
+}
+
 .journal-entry h3 {
   font-size: 1.3em;
   color: var(--ink);

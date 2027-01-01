@@ -7,6 +7,7 @@ import { createTravelMage } from '../../entities/rudeus.js';
 import { messages, onLangChange, renderBilingual } from '../../i18n/index.js';
 import * as cameraRig from '../../systems/cameraRig.js';
 import { createInteractionSystem } from '../../systems/interaction.js';
+import { bindDuskLights } from '../../systems/lightingPresets.js';
 import { createPlayerController, VILLAGE_RADIUS } from '../../systems/playerController.js';
 import { createOutdoorScene } from '../../systems/renderer.js';
 import { createRidingController } from '../../systems/riding.js';
@@ -16,6 +17,7 @@ import { createVillagers } from '../../systems/villagers.js';
 import { createObservations } from '../../systems/observations.js';
 import { requestInterior, switchScene } from '../sceneManager.js';
 import { createBuenaBuildings, doors } from './buildings.js';
+import { loadInnModels, resolveInnCollision } from './inn.js';
 import { createBuenaProps } from './props.js';
 import { createBuenaTerrain, getTerrainHeight } from './terrain.js';
 import { createBuenaVegetation } from './vegetation.js';
@@ -56,10 +58,12 @@ function getDoor(position) {
   return null;
 }
 
-export function createBuenaVillage({ app, camera, canvas, keyboard, returnPoint }) {
-  const scene = createOutdoorScene();
+export async function createBuenaVillage({ app, camera, canvas, keyboard, returnPoint }) {
+  const models = await loadInnModels();
+  const scene = createOutdoorScene('warmAfternoon');
   const terrain = createBuenaTerrain();
-  const buildings = createBuenaBuildings();
+  const buildings = createBuenaBuildings(models);
+  bindDuskLights(scene, buildings.userData.setDusk);
   const mage = createTravelMage();
   const horse = createHorse();
   const eris = createEris();
@@ -85,12 +89,14 @@ export function createBuenaVillage({ app, camera, canvas, keyboard, returnPoint 
   const observations = createObservations();
   const villagers = createVillagers();
   const walkingController = createPlayerController({
+    resolveCollision: resolveInnCollision,
     position: returnPoint?.player.position ?? VILLAGE_LAYOUT.spawn,
     yaw: returnPoint?.player.yaw ?? 0,
     radius: VILLAGE_RADIUS,
   });
   let interaction;
   const riding = createRidingController({
+    resolveCollision: resolveInnCollision,
     playerController: walkingController,
     horse,
     companion: {

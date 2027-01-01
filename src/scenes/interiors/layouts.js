@@ -10,7 +10,7 @@ import { addExitMarker, createRoom } from './room.js';
 const layouts = {
   'living-room': { width: 9, depth: 6.6, height: 3.8, kitchen: false },
   'kitchen-bedroom': { width: 6.6, depth: 5.6, height: 3.45, kitchen: true },
-  'inn-dining': { width: 9.2, depth: 7.2, height: 3.9, kitchen: false, inn: true },
+  'inn-dining': { width: 9.2, depth: 8.4, height: 3.9, kitchen: false, inn: true },
 };
 
 export function buildLayout(scene, style, catPosition) {
@@ -31,18 +31,19 @@ export function buildLayout(scene, style, catPosition) {
   block(hearthX, hearthZ, kitchen ? 1.8 : 2.5, 1.14);
   let interactiveTable = null;
   if (inn) {
-    interactiveTable = addStewTable(scene, m, 0.55, 1.28);
-    block(0.55, 1.28, 2.55, 2.3);
+    // Leave a walkable strip between the front bench and the door's return zone.
+    interactiveTable = addStewTable(scene, m, 0.15, 0.35);
+    block(interactiveTable.position.x, interactiveTable.position.z, 2.55, 2.3);
     addDiningSet(scene, m, -2.65, 1.55, false);
     block(-2.65, 1.55, 2.42, 2.18);
     addDiningSet(scene, m, -2.65, -0.8, false);
     block(-2.65, -0.8, 2.42, 2.18);
-    addDiningSet(scene, m, 2.15, -1.35, false);
-    block(2.15, -1.35, 2.42, 2.18);
+    addDiningSet(scene, m, 1.75, -2.07, false);
+    block(1.75, -2.07, 2.42, 2.18);
     addBar(scene, m, 3.72, -0.45, 0.72, 3.65);
     block(3.72, -0.45, 0.86, 3.8);
-    addBarrel(scene, m, 2.95, -2.85);
-    block(2.95, -2.85, 0.84, 0.84);
+    addBarrel(scene, m, 3.42, -3.32);
+    block(3.42, -3.32, 0.84, 0.84);
     addHangingLamp(scene, m, -1.8, 0.45);
     addHangingLamp(scene, m, 1.65, 0.5);
     addHangingLamp(scene, m, 2.9, 1.95);

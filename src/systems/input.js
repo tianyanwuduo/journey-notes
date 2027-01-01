@@ -5,20 +5,27 @@ const movementKeys = new Set([
 ]);
 const controlKeys = new Set([...movementKeys, 'KeyE']);
 
-function isEditing(target) {
-  return target?.isContentEditable || target?.matches?.('input, textarea, select, [role="textbox"]');
+export function isEditing(target) {
+  return target?.isContentEditable || target?.matches?.('input:not([type="range"]), textarea, select, [role="textbox"]');
 }
 
-export function createKeyboardInput(isBlocked = () => false) {
+export function createKeyboardInput(isBlocked = () => false, { onCycleCamera, onToggleUI, onScreenshot } = {}) {
   const state = Object.create(null);
+  const shortcuts = new Map([['KeyC', onCycleCamera], ['KeyH', onToggleUI], ['KeyP', onScreenshot]]);
 
   function clear() {
     for (const code of controlKeys) state[code] = false;
   }
 
   function keyDown(event) {
-    if (!controlKeys.has(event.code) || event.defaultPrevented || event.isComposing || isBlocked()) return;
+    const action = shortcuts.get(event.code);
+    if (!action && !controlKeys.has(event.code)) return;
+    if (event.defaultPrevented || event.isComposing || isBlocked(event.code)) return;
     if (event.ctrlKey || event.metaKey || event.altKey || isEditing(event.target)) return;
+    if (action) {
+      if (!event.repeat) action();
+      return;
+    }
     if (event.code.startsWith('Arrow')) event.preventDefault();
     state[event.code] = true;
   }
@@ -46,5 +53,5 @@ export function createKeyboardInput(isBlocked = () => false) {
     clear();
   }
 
-  return { state, dispose };
+  return { state, clear, dispose };
 }

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { HINT_LAYER } from '../../systems/cleanView.js';
+import { applyPreset, bindDuskLights } from '../../systems/lightingPresets.js';
+import { batchStaticParts } from '../../systems/staticParts.js';
 import { makeToonMaterial } from '../../systems/toon.js';
 import { addFlowers } from './furniture.js';
 import { box, cylinder, group, mesh, oval, panel } from './parts.js';
@@ -74,6 +77,7 @@ function addWindow(wall, m, x, small) {
     map: sun, transparent: true, depthWrite: false, opacity: 0.27, blending: THREE.AdditiveBlending,
   }), x - 0.65, 0.036, 1.68, width * 1.32, height * 1.61);
   patch.rotation.set(-Math.PI / 2, 0, -0.28);
+  return daylight;
 }
 
 function addDoor(wall, m) {
@@ -111,21 +115,26 @@ export function addExitMarker(scene, position) {
   }), position.x, 0.043, position.z, 1.43, 1.43);
   marker.rotation.x = -Math.PI / 2;
   marker.name = 'return-marker';
+  marker.layers.set(HINT_LAYER);
   return marker;
 }
 
 export function createRoom(scene, m, { width, height, depth, kitchen, inn }) {
   scene.background = new THREE.Color(inn ? 0x30201e : 0x2c2127);
-  const sky = new THREE.HemisphereLight(0xffefd9, 0xe1a078, 1.32);
-  const sun = new THREE.DirectionalLight(0xffe6be, 1.95);
-  sun.position.set(3, 7, -3);
-  sun.castShadow = true;
+  applyPreset(scene, 'warmAfternoon', {
+    indoor: true,
+    overrides: {
+      fogDensity: 0, skyLight: 0xffefd9, groundLight: 0xe1a078, hemisphereIntensity: 1.22,
+      ambient: 0xffc599, ambientIntensity: 0.1, sun: 0xffe6be, sunIntensity: 1.95,
+      sunDirection: [3, 7, -3], sunDistance: 8.2, shadowRadius: 3,
+    },
+  });
+  const sun = scene.getObjectByName('sun');
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -6, right: 6, bottom: -6, top: 6, near: 0.1, far: 18 });
   sun.shadow.normalBias = 0.023;
   sun.shadow.bias = -0.0003;
-  sun.shadow.radius = 3;
-  scene.add(sky, sun);
+  sun.shadow.camera.updateProjectionMatrix();
 
   box(scene, m.beam, 0, -0.17, 0, width + 0.28, 0.32, depth + 0.28);
   panel(scene, m.floor, 0, 0, 0, width, depth).rotation.x = -Math.PI / 2;
@@ -133,8 +142,15 @@ export function createRoom(scene, m, { width, height, depth, kitchen, inn }) {
   const front = addWall(scene, m, 'door-wall', 0, depth / 2, Math.PI, width, height);
   const left = addWall(scene, m, 'left-wall', -width / 2, 0, Math.PI / 2, depth, height);
   const right = addWall(scene, m, 'right-wall', width / 2, 0, -Math.PI / 2, depth, height);
-  addWindow(back, m, inn ? 1.35 : kitchen ? 0.65 : 1.89, kitchen && !inn);
+  const windowLight = addWindow(back, m, inn ? 1.35 : kitchen ? 0.65 : 1.89, kitchen && !inn);
+  const daylight = windowLight.intensity;
+  bindDuskLights(scene, dusk => {
+    windowLight.intensity = daylight * (1 + dusk * 0.65);
+    sun.intensity = 1.95 - dusk * 0.65;
+  });
   addDoor(front, m);
+  // Keep each wall's cutaway independent; the animated hearth is added later.
+  for (const wall of [back, front, left, right]) batchStaticParts(wall);
 
   // Cut away just the walls between the orbit camera and the player.
   function faceCamera(position) {
